@@ -1,350 +1,391 @@
 
 import streamlit as st
 import requests
+from datetime import datetime, timedelta, timezone
 import math
-from datetime import datetime, timezone
 
+# -----------------------------
+# SAYFA AYARLARI
+# -----------------------------
 st.set_page_config(
-    page_title="Canlı Gol Analizi",
+    page_title="Canlı Maç Analizi",
     page_icon="⚽",
     layout="wide"
 )
 
-BASE_URL = "https://api.pitchapi.dev"
-API_KEY = st.secrets.get("PITCHAPI_API_KEY", "")
+st.title("⚽ Canlı Maç Gol Analizi")
+st.caption("Veri kaynağı: PitchAPI | Manuel yenileme")
 
-st.title("⚽ CANLI MAÇ GOL ANALİZİ")
-st.caption("Bütün canlı maçlar | Takım gol ihtimalleri")
+BASE_URL = "https://api.pitchapi.dev/v1"
 
-if not API_KEY:
-    st.error("PitchAPI anahtarı bulunamadı. Streamlit Secrets ayarını kontrol et.")
+# -----------------------------
+# API ANAHTARI
+# -----------------------------
+try:
+    API_KEY = st.secrets["PITCHAPI_API_KEY"]
+except Exception:
+    st.error(
+        "PitchAPI anahtarı bulunamadı. "
+        "Streamlit Secrets bölümünde PITCHAPI_API_KEY tanımlı olmalı."
+    )
     st.stop()
 
 HEADERS = {"X-API-KEY": API_KEY}
+TIMEOUT = 20
 
 
-def api_get(path, params=None):
-    response = requests.get(
-        BASE_URL + path,
-        headers=HEADERS,
-        params=params,
-        timeout=25
-    )
+# -----------------------------
+# API İSTEĞİ
+# -----------------------------
+def api_get(endpoint):
+    url = BASE_URL + endpoint
 
     try:
-        result = response.json()
-    except Exception:
-        raise Exception(
-            f"API geçerli JSON döndürmedi. HTTP {response.status_code}"
+        response = requests.get(
+            url,
+            headers=HEADERS,
+            timeout=TIMEOUT
         )
 
-    if not response.ok or "error" in result:
-        error = result.get("error", {})
-        if isinstance(error, dict):
-            message = error.get("message", str(error))
-            code = error.get("code", "")
-        else:
-            message = str(error)
-            code = ""
+        if response.status_code != 200:
+            try:
+                error_data = response.json().get("error", {})
+                message = error_data.get("message", response.text)
+            except Exception:
+                message = response.text
 
-        raise Exception(f"{code} {message}")
+            return None, f"HTTP {response.status_code}: {message}"
 
-    return result.get("data", {})
+        result = response.json()
 
+        if "error" in result:
+            return None, str(result["error"])
 
-@st.cache_data(ttl=60, show_spinner=False)
-def get_matches(date_string):
-    return api_get(
-        f"/v1/date/{date_string}",
-        params={"status": "all"}
-    )
+        return result.get("data"), None
 
-
-@st.cache_data(ttl=60, show_spinner=False)
-def get_live_data(match_id):
-    return api_get(f"/v1/matches/{match_id}/live")
+    except requests.exceptions.Timeout:
+        return None, "API zaman aşımına uğradı."
+    except requests.exceptions.RequestException as e:
+        return None, str(e)
+    except Exception as e:
+        return None, str(e)
 
 
-@st.cache_data(ttl=60, show_spinner=False)
-def get_shot_data(match_id):
-    return api_get(f"/v1/matches/{match_id}/shots")
+# -----------------------------
+# MAÇ LİSTESİNİ BUL
+# -----------------------------
+def get_match_list(data):
+    if isinstance(data, list):
+        return data
+
+    if isinstance(data, dict):
+        for key in ["matches", "fixtures", "results"]:
+            value = data.get(key)
+            if isinstance(value, list):
+                return value
+
+    return []
 
 
-def number(value):
-    try:
-        return float(value or 0)
-    except (ValueError, TypeError):
-        return 0.0
+# -----------------------------
+# TAKIM ADI
+# -----------------------------
+def team_name(team):
+    if isinstance(team, dict):
+        return (
+            team.get("name")
+            or team.get("short_name")
+            or "Bilinmiyor"
+        )
+
+    if isinstance(team, str):
+        return team
+
+    return "Bilinmiyor"
 
 
-def get_match_status(match):
-    status = match.get("status", "")
+# -----------------------------
+# MOMENTUM VERİSİNİ BUL
+# -----------------------------
+def find_momentum_points(data):
+    if isinstance(data, list):
+        if data and all(
+            isinstance(x, dict)
+            and "minute" in x
+            and "value" in x
+            for x in data
+        ):
+            return data
 
-    if isinstance(status, dict):
-        return str(
-            status.get("status")
-            or status.get("code")
-            or status.get("type")
-            or ""
-        ).lower()
+        for item in data:
+            found = find_momentum_points(item)
+            if found:
+                return found
 
-    return str(status).lower()
+    if isinstance(data, dict):
+        for key in ["momentum", "points", "series", "data"]:
+            if key in data:
+                found = find_momentum_points(data[key])
+                if found:
+                    return found
 
-
-def calculate_probability(xg, minute):
-    remaining = max(0, 95 - minute)
-
-    # Basit ve yaklaşık bir tahmin modeli.
-    # İlk dakikalardaki küçük örneklemin etkisini azaltmak için
-    # modele küçük bir ortalama gol öncülü eklenmiştir.
-    prior_xg = 0.28
-    prior_minutes = 25
-
-    expected_remaining = (
-        (xg + prior_xg) / (minute + prior_minutes)
-    ) * remaining
-
-    expected_remaining = max(
-        0,
-        min(2.0, expected_remaining)
-    )
-
-    probability = 1 - math.exp(-expected_remaining)
-
-    return probability
+    return []
 
 
-def analyse_match(match):
-    match_id = match.get("id")
-
-    if not match_id:
+# -----------------------------
+# GOL YÖNÜ TAHMİNİ
+# -----------------------------
+def calculate_goal_direction(points):
+    if not points:
         return None
 
-    live = get_live_data(match_id)
+    try:
+        points = sorted(
+            points,
+            key=lambda x: float(x.get("minute", 0))
+        )
 
-    if not live.get("live", False):
+        recent = points[-8:]
+
+        values = [
+            float(x["value"])
+            for x in recent
+            if x.get("value") is not None
+        ]
+
+        if not values:
+            return None
+
+        average = sum(values) / len(values)
+
+        # Pozitif değer ev sahibini,
+        # negatif değer deplasman takımını destekler.
+        home_share = 100 / (1 + math.exp(-average / 18))
+        away_share = 100 - home_share
+
+        return round(home_share), round(away_share), round(average)
+
+    except Exception:
         return None
 
-    home = live.get("home_team") or {}
-    away = live.get("away_team") or {}
 
-    home_name = home.get("name", "Ev sahibi")
-    away_name = away.get("name", "Deplasman")
+# -----------------------------
+# MAÇLARI ÇEK
+# -----------------------------
+def load_fixtures():
+    now = datetime.now(timezone.utc)
 
-    home_id = home.get("id")
-    away_id = away.get("id")
+    dates = [
+        now.strftime("%Y-%m-%d"),
+        (now - timedelta(days=1)).strftime("%Y-%m-%d")
+    ]
 
-    home_score = live.get("score_home")
-    away_score = live.get("score_away")
+    all_matches = []
+    errors = []
 
-    home_score = home_score if home_score is not None else 0
-    away_score = away_score if away_score is not None else 0
+    for date in dates:
+        data, error = api_get(
+            f"/date/{date}?status=all"
+        )
 
-    clock = live.get("clock") or {}
-
-    minute = number(clock.get("minute"))
-    added = number(clock.get("added"))
-    display_minute = clock.get("display", f"{int(minute)}'")
-
-    shots_data = get_shot_data(match_id)
-
-    periods = shots_data.get("periods", [])
-    all_shots = []
-
-    for period in periods:
-        all_shots.extend(period.get("shots", []))
-
-    if not all_shots:
-        return {
-            "available": False,
-            "home": home_name,
-            "away": away_name,
-            "home_score": home_score,
-            "away_score": away_score,
-            "minute": display_minute
-        }
-
-    home_xg = 0.0
-    away_xg = 0.0
-
-    for shot in all_shots:
-        xg = number(shot.get("expected_goals"))
-
-        if shot.get("team_id") == home_id:
-            home_xg += xg
-        elif shot.get("team_id") == away_id:
-            away_xg += xg
-
-    elapsed = minute + added
-
-    home_probability = calculate_probability(
-        home_xg,
-        elapsed
-    )
-
-    away_probability = calculate_probability(
-        away_xg,
-        elapsed
-    )
-
-    total_probability = 1 - (
-        (1 - home_probability) *
-        (1 - away_probability)
-    )
-
-    if home_probability > away_probability:
-        likely_team = home_name
-    elif away_probability > home_probability:
-        likely_team = away_name
-    else:
-        likely_team = "İki takım birbirine yakın"
-
-    return {
-        "available": True,
-        "home": home_name,
-        "away": away_name,
-        "home_score": home_score,
-        "away_score": away_score,
-        "minute": display_minute,
-        "home_probability": home_probability,
-        "away_probability": away_probability,
-        "total_probability": total_probability,
-        "likely_team": likely_team,
-        "stale": live.get("stale", False)
-    }
-
-
-# Otomatik yenileme YOK.
-# Yalnızca kullanıcı butona basarsa API tekrar sorgulanır.
-
-if st.button("🔄 Bütün maçları yenile", use_container_width=True):
-    get_matches.clear()
-    get_live_data.clear()
-    get_shot_data.clear()
-    st.rerun()
-
-
-today_utc = datetime.now(timezone.utc).date().isoformat()
-
-st.caption(f"Kontrol edilen UTC tarihi: {today_utc}")
-
-try:
-    day_data = get_matches(today_utc)
-except Exception as error:
-    st.error(f"Maç listesi alınamadı: {error}")
-    st.stop()
-
-
-matches = day_data.get("matches", [])
-
-if not isinstance(matches, list):
-    st.error("API maç listesini beklenen biçimde göndermedi.")
-    st.write(day_data)
-    st.stop()
-
-
-# Canlı maçları bul
-live_matches = []
-
-for match in matches:
-    status = get_match_status(match)
-
-    if status in ("started", "live", "in_progress"):
-        live_matches.append(match)
-
-
-if not live_matches:
-    statuses = sorted({
-        get_match_status(match)
-        for match in matches
-    })
-
-    st.warning("Şu anda API'de canlı maç bulunamadı.")
-
-    st.write(f"Bugün API'den gelen toplam maç: {len(matches)}")
-
-    if statuses:
-        st.write("API'nin döndürdüğü maç durumları:")
-        st.write(", ".join(statuses))
-    else:
-        st.write("API henüz maç durumu döndürmedi.")
-
-    st.info(
-        "Maç oynanırken tekrar yenile düğmesine bas. "
-        "API'nin canlı maç durumunu kontrol edeceğiz."
-    )
-
-    st.stop()
-
-
-st.success(f"{len(live_matches)} canlı maç bulundu.")
-
-available_count = 0
-missing_count = 0
-
-for match in live_matches:
-
-    try:
-        result = analyse_match(match)
-
-        if result is None:
+        if error:
+            errors.append(f"{date}: {error}")
             continue
 
-        with st.container(border=True):
+        matches = get_match_list(data)
 
-            st.subheader(
-                f"{result['home']} "
-                f"{result['home_score']} - "
-                f"{result['away_score']} "
-                f"{result['away']}"
-            )
+        for match in matches:
+            if isinstance(match, dict):
+                match["_requested_date"] = date
+                all_matches.append(match)
 
-            st.caption(f"⏱️ {result['minute']}")
+    # Aynı maçı iki kere gösterme
+    unique = {}
 
-            if not result["available"]:
-                missing_count += 1
-                st.warning("Bu maç için henüz xG verisi bulunmuyor.")
-                continue
+    for match in all_matches:
+        match_id = match.get("id")
+        if match_id:
+            unique[match_id] = match
 
-            available_count += 1
+    return list(unique.values()), errors
 
-            col1, col2, col3 = st.columns(3)
 
-            col1.metric(
-                f"{result['home']} gol atar",
-                f"%{round(result['home_probability'] * 100)}"
-            )
+# -----------------------------
+# MAÇ BİLGİLERİ
+# -----------------------------
+def get_status(match):
+    return str(match.get("status", "")).lower()
 
-            col2.metric(
-                f"{result['away']} gol atar",
-                f"%{round(result['away_probability'] * 100)}"
-            )
 
-            col3.metric(
-                "Maçta bir gol daha",
-                f"%{round(result['total_probability'] * 100)}"
-            )
+def get_score(match):
+    home = match.get("score_home")
+    away = match.get("score_away")
 
-            st.write(
-                f"**Gol atmaya daha yakın takım:** "
-                f"{result['likely_team']}"
-            )
+    if home is None:
+        home = "-"
 
-            if result["stale"]:
-                st.caption(
-                    "Veri sağlayıcısının son kayıtlı verisi kullanılıyor."
-                )
+    if away is None:
+        away = "-"
 
-    except Exception as error:
-        st.warning(f"Bu maç analiz edilemedi: {error}")
+    return f"{home} - {away}"
 
+
+def get_minute(match):
+    for key in ["minute", "elapsed", "clock"]:
+        value = match.get(key)
+
+        if value is not None:
+            if isinstance(value, dict):
+                value = value.get("minute")
+
+            if value is not None:
+                return str(value)
+
+    return "Dakika bilgisi yok"
+
+
+# -----------------------------
+# ARAYÜZ
+# -----------------------------
+if st.button("🔄 Maçları Yenile", type="primary"):
+    st.cache_data.clear()
+    st.rerun()
+
+with st.spinner("PitchAPI maçları kontrol ediliyor..."):
+    matches, errors = load_fixtures()
+
+live_statuses = [
+    "started",
+    "in_progress",
+    "live",
+    "1h",
+    "2h",
+    "halftime"
+]
+
+live_matches = [
+    match for match in matches
+    if get_status(match) in live_statuses
+]
 
 st.divider()
 
-st.write(f"Analiz edilen maç: {available_count}")
-st.write(f"xG verisi beklenen maç: {missing_count}")
+st.subheader("📡 API Kontrol Bilgisi")
 
+col1, col2, col3 = st.columns(3)
+
+col1.metric("Kontrol edilen maç", len(matches))
+col2.metric("Canlı maç", len(live_matches))
+col3.metric("UTC tarihi", datetime.now(timezone.utc).strftime("%d.%m.%Y"))
+
+if errors:
+    with st.expander("API bağlantı uyarıları"):
+        for error in errors:
+            st.warning(error)
+
+# -----------------------------
+# CANLI MAÇ YOKSA
+# -----------------------------
+if not live_matches:
+    st.warning(
+        "PitchAPI şu anda tarih listesinden canlı maç döndürmedi."
+    )
+
+    st.write(
+        "SofaScore'da canlı maç görsen bile PitchAPI'nin "
+        "maç listesinde bu maçlar yoksa burada gösterilemez."
+    )
+
+    if matches:
+        st.subheader("API'nin döndürdüğü maç durumları")
+
+        statuses = {}
+
+        for match in matches:
+            status = get_status(match) or "Durum belirtilmemiş"
+            statuses[status] = statuses.get(status, 0) + 1
+
+        for status, count in statuses.items():
+            st.write(f"• {status}: {count} maç")
+
+    else:
+        st.info("API'den maç listesi alınamadı veya liste boş döndü.")
+
+    st.stop()
+
+
+# -----------------------------
+# CANLI MAÇLAR
+# -----------------------------
+st.subheader(f"🔴 Canlı Maçlar ({len(live_matches)})")
+
+for match in live_matches:
+    match_id = match.get("id")
+
+    home = team_name(match.get("home_team"))
+    away = team_name(match.get("away_team"))
+    score = get_score(match)
+    minute = get_minute(match)
+
+    with st.container(border=True):
+        st.markdown(f"### {home}  -  {away}")
+
+        c1, c2, c3 = st.columns(3)
+
+        c1.metric("Skor", score)
+        c2.metric("Dakika", minute)
+        c3.metric("Durum", "CANLI")
+
+        st.divider()
+
+        st.markdown("**Gol yönü değerlendirmesi**")
+
+        momentum_data, momentum_error = api_get(
+            f"/matches/{match_id}/momentum"
+        )
+
+        if momentum_error:
+            st.info("Bu maçın momentum verisi alınamadı.")
+            continue
+
+        points = find_momentum_points(momentum_data)
+        result = calculate_goal_direction(points)
+
+        if result is None:
+            st.info(
+                "Bu maç için henüz yeterli momentum verisi yok. "
+                "Gol yönü tahmini yapılamıyor."
+            )
+            continue
+
+        home_share, away_share, average = result
+
+        left, right = st.columns(2)
+
+        left.metric(
+            f"{home} - Gol yönü",
+            f"%{home_share}"
+        )
+
+        right.metric(
+            f"{away} - Gol yönü",
+            f"%{away_share}"
+        )
+
+        if average > 8:
+            st.success(f"Momentum ev sahibi takımı destekliyor: {home}")
+        elif average < -8:
+            st.success(f"Momentum deplasman takımını destekliyor: {away}")
+        else:
+            st.info("Momentum dengeli. Belirgin bir takım üstünlüğü yok.")
+
+        st.caption(
+            "Bu yüzdeler momentumun iki takım arasındaki yönünü gösterir; "
+            "gol olma ihtimali veya bahis kazanma garantisi değildir."
+        )
+
+st.divider()
 st.caption(
-    "Yüzdeler yaklaşık model tahminleridir; gerçek veya garanti edilmiş "
-    "gol olasılığı değildir. Şut ve korner sayıları ekranda gösterilmez."
+    "Veriler PitchAPI'den alınır. Otomatik yenileme kapalıdır. "
+    "Yeni veriler için Maçları Yenile düğmesini kullan."
 )
