@@ -1,4 +1,16 @@
 
+import streamlit as st
+import requests
+import time
+from datetime import datetime
+
+st.set_page_config(
+    page_title="MATCH IQ",
+    page_icon="⚽",
+    layout="wide",
+    initial_sidebar_state="expanded"
+)
+
 st.markdown("""
 <style>
 .stApp {
@@ -18,7 +30,7 @@ header[data-testid="stHeader"] {
     background: transparent;
 }
 
-h1,h2,h3,p,label {
+h1, h2, h3, p, label {
     color: #f8fbff !important;
 }
 
@@ -173,6 +185,5 @@ div[data-testid="stSelectbox"] svg {
 .stAlert {
     border-radius: 14px;
 }
-
 </style>
 """, unsafe_allow_html=True)
