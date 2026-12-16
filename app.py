@@ -315,12 +315,12 @@ div[data-testid="stButton"] button:hover {
 try:
     API_KEY = st.secrets["API_FOOTBALL_KEY"]
 except Exception:
-    st.error("API anahtarı bulunamadı. Streamlit Secrets ayarını kontrol et.")
+    st.error("API anahtarı bulunamadı. `.streamlit/secrets.toml` veya Streamlit Secrets içinde `API_FOOTBALL_KEY` tanımlı olmalı.")
     st.stop()
 
 BASE_URL = "https://v3.football.api-sports.io"
 HEADERS = {"x-apisports-key": API_KEY}
-MAX_SCAN_MATCHES = 40
+MAX_STATS_SCAN = 12
 
 
 def api_request(endpoint, params=None):
@@ -333,21 +333,30 @@ def api_request(endpoint, params=None):
         )
         response.raise_for_status()
         data = response.json()
-        if data.get("errors"):
-            return []
-        return data.get("response", [])
-    except requests.exceptions.RequestException:
-        return []
+
+        errors = data.get("errors")
+        if errors:
+            if isinstance(errors, dict):
+                msg = "; ".join(f"{k}: {v}" for k, v in errors.items())
+            else:
+                msg = str(errors)
+            return [], msg
+
+        return data.get("response", []), None
+
+    except requests.exceptions.RequestException as exc:
+        return [], f"Bağlantı hatası: {exc}"
 
 
-@st.cache_data(ttl=180, show_spinner=False)
+@st.cache_data(ttl=120, show_spinner=False)
 def get_live_matches():
     return api_request("/fixtures", {"live": "all"})
 
 
-@st.cache_data(ttl=60, show_spinner=False)
+@st.cache_data(ttl=120, show_spinner=False)
 def get_fixture_stats(fixture_id):
-    return api_request("/fixtures/statistics", {"fixture": fixture_id})
+    rows, _ = api_request("/fixtures/statistics", {"fixture": fixture_id})
+    return rows
 
 
 # =====================================================
@@ -486,18 +495,22 @@ def analyze_match(match, stats=None):
     }
 
 
-@st.cache_data(ttl=60, show_spinner=False)
-def get_top_4_matches(ids_tuple, snapshot_tuple):
-    snap_map = {m["fixture"]["id"]: m for m in snapshot_tuple}
-    analyzed_list = []
+def get_top_4_matches(live_matches_list):
+    # Önce aktif dakikası olan ve kalan süresi bulunan maçları seç
+    active_candidates = []
+    for m in live_matches_list:
+        elapsed = m.get("fixture", {}).get("status", {}).get("elapsed")
+        minute = elapsed if elapsed is not None else 0
+        if (90 - minute) > 0:
+            active_candidates.append(m)
 
-    for fid in ids_tuple[:MAX_SCAN_MATCHES]:
-        m_obj = snap_map.get(fid)
-        if not m_obj:
-            continue
+    # Sadece en fazla MAX_STATS_SCAN maç için istatistik çek (kota ve hız koruması)
+    analyzed_list = []
+    for m_obj in active_candidates[:MAX_STATS_SCAN]:
+        fid = m_obj["fixture"]["id"]
         s_list = get_fixture_stats(fid)
         item = analyze_match(m_obj, s_list)
-        if item and item["rem_match"] > 0:
+        if item:
             analyzed_list.append(item)
 
     analyzed_list.sort(key=lambda x: x["rank_score"], reverse=True)
@@ -508,16 +521,20 @@ def get_top_4_matches(ids_tuple, snapshot_tuple):
 # ÜST BAR & BAŞLIK
 # =====================================================
 
-live_matches = get_live_matches()
+live_matches, api_error = get_live_matches()
+
+if api_error:
+    st.title("⚽ MATCH IQ")
+    st.error(f"API Hatası: {api_error}")
+    st.info("API anahtarınızı, günlük istek limitinizi veya internet bağlantınızı kontrol edin.")
+    st.stop()
 
 if not live_matches:
     st.title("⚽ MATCH IQ")
-    st.warning("Şu anda canlı maç bulunamadı veya API verisi alınamadı.")
+    st.warning("Şu anda canlı maç bulunamadı.")
     st.stop()
 
-match_map = {m["fixture"]["id"]: m for m in live_matches}
-available_ids = tuple(match_map.keys())
-top_4 = get_top_4_matches(available_ids, tuple(live_matches))
+top_4 = get_top_4_matches(live_matches)
 
 if not top_4:
     st.title("⚽ MATCH IQ")
@@ -536,7 +553,7 @@ st.markdown(
     <div class="top-bar">
         <div class="brand-wrap">
             <div class="brand-logo">MATCH <span>IQ</span></div>
-            <div class="live-pill">● Canlı • {len(live_matches)} maç tarandı • En yüksek 4 ihtimal</div>
+            <div class="live-pill">● Canlı • {len(live_matches)} canlı maç • En yüksek 4 ihtimal</div>
         </div>
         <div class="league-tag">{datetime.now().strftime("%H:%M")} TSI</div>
     </div>
@@ -559,8 +576,13 @@ st.markdown(
 # =====================================================
 
 @st.fragment(run_every=60)
-def live_four_board(ids_t, snap_t):
-    current_top4 = get_top_4_matches(ids_t, snap_t)
+def live_four_board():
+    fresh_matches, fresh_err = get_live_matches()
+    if fresh_err:
+        st.error(f"Güncelleme hatası: {fresh_err}")
+        return
+
+    current_top4 = get_top_4_matches(fresh_matches)
     if not current_top4:
         st.info("Canlı maç verisi güncelleniyor...")
         return
@@ -662,3 +684,33 @@ def live_four_board(ids_t, snap_t):
         with m1:
             with st.container(border=True):
                 st.metric("ÖNÜMÜZDEKİ 10 DK", f"%{selected_match['p_next_10']}")
+                st.caption(f"Dakika: {selected_match['minute_str']}")
+        with m2:
+            with st.container(border=True):
+                st.metric("MAÇ SONUNA KADAR", f"%{selected_match['p_rest_match']}")
+                st.caption(f"Kalan süre: {selected_match['rem_match']} dk")
+
+        st.markdown("<div style='height:10px;'></div>", unsafe_allow_html=True)
+
+        t1, t2 = st.columns(2)
+        with t1:
+            with st.container(border=True):
+                st.metric("EV SAHİBİ 1 GOL", f"%{selected_match['p_home_1goal']}")
+                st.caption(selected_match["home"])
+        with t2:
+            with st.container(border=True):
+                st.metric("DEPLASMAN 1 GOL", f"%{selected_match['p_away_1goal']}")
+                st.caption(selected_match["away"])
+
+        st.markdown(
+            f"""
+            <div class="footer-note">
+                Son güncelleme: {datetime.now().strftime("%H:%M:%S")} • 60 saniyede bir güncellenir
+            </div>
+            """,
+            unsafe_allow_html=True
+        )
+        st.markdown('</div>', unsafe_allow_html=True)
+
+
+live_four_board()
