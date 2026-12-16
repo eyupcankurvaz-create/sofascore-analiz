@@ -136,7 +136,7 @@ except Exception:
 
 BASE_URL = "https://v3.football.api-sports.io"
 HEADERS = {"x-apisports-key": API_KEY}
-MAX_SCAN = 15
+MAX_SCAN = 50
 
 
 def api_request(endpoint, params=None):
@@ -225,30 +225,6 @@ def calculate_team(stats):
     return pressure, threat
 
 
-def comparison(a, b, home, away):
-    total = a + b
-
-    if total == 0:
-        return "Yeterli veri yok"
-
-    if abs(a - b) / total < 0.10:
-        return "İki takım dengede"
-
-    return f"{home if a > b else away} daha baskılı"
-
-
-def threat_comparison(a, b, home, away):
-    total = a + b
-
-    if total == 0:
-        return "Henüz yeterli veri yok"
-
-    if abs(a - b) / total < 0.10:
-        return "Gol tehdidi dengeli"
-
-    return f"{home if a > b else away} daha tehlikeli"
-
-
 def goal_level(value):
     if value < 15:
         return "DÜŞÜK"
@@ -294,28 +270,31 @@ def analyze_single_match(match, stats):
 
     elapsed = match.get("fixture", {}).get("status", {}).get("elapsed")
     minute = elapsed if elapsed is not None else 0
-
-    if len(stats) < 2:
-        return None
-
-    stats_map = {
-        item.get("team", {}).get("id"): item.get("statistics", [])
-        for item in stats
-    }
-
-    home_stats = stats_map.get(home_id, [])
-    away_stats = stats_map.get(away_id, [])
-
-    if not home_stats or not away_stats:
-        return None
-
-    hp, ht = calculate_team(home_stats)
-    ap, at = calculate_team(away_stats)
-
     remaining = max(0, 90 - minute)
-    total_threat = ht + at
-    total_pressure = hp + ap
-    chance_score = total_threat + (total_pressure * 0.25) + (remaining * 0.2)
+
+    home_stats = []
+    away_stats = []
+
+    if len(stats) >= 2:
+        stats_map = {
+            item.get("team", {}).get("id"): item.get("statistics", [])
+            for item in stats
+        }
+        home_stats = stats_map.get(home_id, [])
+        away_stats = stats_map.get(away_id, [])
+
+    if home_stats and away_stats:
+        hp, ht = calculate_team(home_stats)
+        ap, at = calculate_team(away_stats)
+        total_threat = ht + at
+        total_pressure = hp + ap
+        chance_score = total_threat + (total_pressure * 0.25) + (remaining * 0.2) + 100
+    else:
+        # İstatistik verisi henüz açılmamış maçlar için yedek skor (4 maçı tamamlamak için)
+        ht = 10.0 if minute >= 60 else 8.0
+        at = 9.0 if minute >= 60 else 7.0
+        total_threat = ht + at
+        chance_score = (hg + ag) * 4 + (minute * 0.15) + (remaining * 0.1)
 
     return {
         "fixture_id": match["fixture"]["id"],
@@ -325,15 +304,10 @@ def analyze_single_match(match, stats):
         "ag": ag,
         "elapsed": elapsed,
         "minute": minute,
-        "hp": hp,
-        "ht": ht,
-        "ap": ap,
-        "at": at,
         "total_threat": total_threat,
         "level": goal_level(total_threat),
         "first": first_half_level(ht, at, minute, hg + ag),
         "second": second_half_level(ht, at, minute),
-        "total": goal_level(total_threat),
         "chance_score": chance_score,
     }
 
@@ -387,7 +361,7 @@ def auto_top4_rows():
         return
 
     st.markdown(
-        '<div class="section-heading">🔥 GOL İHTİMALİ EN YÜKSEK 4 CANLI MAÇ (HER SIRADA 1 MAÇ)</div>',
+        f'<div class="section-heading">🔥 GOL İHTİMALİ EN YÜKSEK {len(top4)} CANLI MAÇ (HER SIRADA 1 MAÇ)</div>',
         unsafe_allow_html=True
     )
 
