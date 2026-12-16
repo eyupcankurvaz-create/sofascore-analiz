@@ -160,6 +160,14 @@ div[data-testid="stButton"] button:hover {
     line-height: 1.5;
 }
 
+.card-top-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 10px;
+}
+
 .rank-badge {
     display: inline-block;
     padding: 5px 12px;
@@ -170,7 +178,18 @@ div[data-testid="stButton"] button:hover {
     background: rgba(57, 214, 196, 0.16);
     color: #4ef0dd;
     border: 1px solid rgba(57, 214, 196, 0.45);
-    margin-bottom: 10px;
+}
+
+.minute-badge {
+    display: inline-block;
+    padding: 5px 12px;
+    border-radius: 999px;
+    font-size: 14px;
+    font-weight: 900;
+    letter-spacing: 0.5px;
+    background: rgba(251, 191, 36, 0.16);
+    color: #fcd34d;
+    border: 1px solid rgba(251, 191, 36, 0.45);
 }
 
 .prob-bar-bg {
@@ -297,6 +316,15 @@ def _sigmoid(x):
     return 1.0 / (1.0 + math.exp(-x))
 
 
+def format_minute_label(elapsed, status_short):
+    extra = ""
+    if elapsed is not None:
+        return f"⏱️ {elapsed}'"
+    if status_short:
+        return f"⏱️ {status_short}"
+    return "⏱️ Canlı"
+
+
 def compute_team_goal_rate(stats, minute):
     shots = _number(_get_stat(stats, "Total Shots"))
     target = _number(_get_stat(stats, "Shots on Goal"))
@@ -367,6 +395,7 @@ def build_match_analysis(match, stats=None):
     elapsed = match["fixture"]["status"].get("elapsed")
     minute = elapsed if elapsed is not None else 0
     status_short = str(match["fixture"]["status"].get("short", ""))
+    minute_label = format_minute_label(elapsed, status_short)
 
     rem_match = max(0, 90 - minute)
     rem_half = max(0, 45 - minute) if minute < 45 else 0
@@ -382,7 +411,6 @@ def build_match_analysis(match, stats=None):
         home_stats = stats_map.get(home_id, [])
         away_stats = stats_map.get(away_id, [])
 
-    # İstatistik varsa model oranını kullan; yoksa maç dakikasına göre baz yoğunluk uygula
     if home_stats and away_stats:
         home_rate = compute_team_goal_rate(home_stats, minute)
         away_rate = compute_team_goal_rate(away_stats, minute)
@@ -410,6 +438,7 @@ def build_match_analysis(match, stats=None):
         "ag": ag,
         "elapsed": elapsed,
         "minute": minute,
+        "minute_label": minute_label,
         "status_short": status_short,
         "rem_match": rem_match,
         "p_next_10": p_next_10,
@@ -481,7 +510,10 @@ def match_label(match_id):
     match = match_map[match_id]
     home = match["teams"]["home"]["name"]
     away = match["teams"]["away"]["name"]
-    return f"{home} - {away}"
+    elapsed = match["fixture"]["status"].get("elapsed")
+    short = match["fixture"]["status"].get("short", "")
+    min_str = f"{elapsed}'" if elapsed is not None else (short or "Canlı")
+    return f"[{min_str}] {home} - {away}"
 
 
 st.sidebar.markdown("### 🟢 CANLI MAÇLAR")
@@ -542,9 +574,17 @@ def top_4_dashboard(ids_tuple, snapshot_tuple, current_selected_id):
     for idx, item in enumerate(top4):
         with cols[idx]:
             with st.container(border=True):
-                st.markdown(f'<div class="rank-badge">#{idx + 1} • {item["elapsed"] or 0}\'</div>', unsafe_allow_html=True)
+                st.markdown(
+                    f"""
+                    <div class="card-top-row">
+                        <span class="rank-badge">#{idx + 1}</span>
+                        <span class="minute-badge">{item['minute_label']}</span>
+                    </div>
+                    """,
+                    unsafe_allow_html=True
+                )
                 st.markdown(f"### {item['home']} - {item['away']}")
-                st.caption(f"Skor: **{item['hg']} - {item['ag']}** • {item['league']}")
+                st.caption(f"Dakika: **{item['minute_label']}** • Skor: **{item['hg']} - {item['ag']}** • {item['league']}")
 
                 st.metric("MAÇ SONU 1 GOL", f"%{item['p_rest_match']}")
                 st.metric("ÖNÜMÜZDEKİ 10 DK", f"%{item['p_next_10']}")
@@ -557,9 +597,11 @@ def top_4_dashboard(ids_tuple, snapshot_tuple, current_selected_id):
     detail = next((m for m in top4 if m["fixture_id"] == current_selected_id), top4[0])
 
     st.markdown(
-        f'<div class="section-heading">🎯 SEÇİLİ MAÇ 1 GOL İHTİMALİ: {detail["home"]} vs {detail["away"]}</div>',
+        f'<div class="section-heading">🎯 SEÇİLİ MAÇ ({detail["minute_label"]}): {detail["home"]} vs {detail["away"]}</div>',
         unsafe_allow_html=True
     )
+
+    st.caption(f"⏱️ Aktif Maç Dakikası: **{detail['minute_label']}** • Mevcut Skor: **{detail['hg']} - {detail['ag']}**")
 
     d1, d2, d3 = st.columns(3)
 
@@ -567,14 +609,14 @@ def top_4_dashboard(ids_tuple, snapshot_tuple, current_selected_id):
         with st.container(border=True):
             st.markdown("### ⚡ ÖNÜMÜZDEKİ 10 DK")
             st.metric("1 GOL İHTİMALİ", f"%{detail['p_next_10']}")
-            st.caption(prob_band(detail["p_next_10"]))
+            st.caption(f"{detail['minute_label']} itibarıyla • {prob_band(detail['p_next_10'])}")
             render_bar(detail["p_next_10"], "teal")
 
     with d2:
         with st.container(border=True):
             st.markdown("### 🕒 MAÇ SONUNA KADAR")
             st.metric("1 GOL İHTİMALİ", f"%{detail['p_rest_match']}")
-            st.caption(prob_band(detail["p_rest_match"]))
+            st.caption(f"Kalan {detail['rem_match']} dk • {prob_band(detail['p_rest_match'])}")
             render_bar(detail["p_rest_match"], "purple")
 
     with d3:
@@ -582,12 +624,12 @@ def top_4_dashboard(ids_tuple, snapshot_tuple, current_selected_id):
             if detail["minute"] < 45:
                 st.markdown("### 🌓 İLK YARI SONUNA KADAR")
                 st.metric("1 GOL İHTİMALİ", f"%{detail['p_rest_half']}")
-                st.caption(prob_band(detail["p_rest_half"]))
+                st.caption(f"{detail['minute_label']} • {prob_band(detail['p_rest_half'])}")
                 render_bar(detail["p_rest_half"], "amber")
             else:
                 st.markdown("### 📊 İHTİMAL SEVİYESİ")
                 st.metric("GENEL DURUM", prob_band(detail["p_rest_match"]))
-                st.caption("İkinci yarı / maç sonu penceresi")
+                st.caption(f"Dakika: {detail['minute_label']}")
                 render_bar(detail["p_rest_match"], "amber")
 
     t1, t2 = st.columns(2)
@@ -597,6 +639,7 @@ def top_4_dashboard(ids_tuple, snapshot_tuple, current_selected_id):
             st.markdown("### 🏠 EV SAHİBİ 1 GOL İHTİMALİ")
             st.subheader(detail["home"])
             st.metric("MAÇ SONUNA KADAR", f"%{detail['p_home_1goal']}")
+            st.caption(f"Dakika: {detail['minute_label']}")
             render_bar(detail["p_home_1goal"], "teal")
 
     with t2:
@@ -604,6 +647,7 @@ def top_4_dashboard(ids_tuple, snapshot_tuple, current_selected_id):
             st.markdown("### ✈️ DEPLASMAN 1 GOL İHTİMALİ")
             st.subheader(detail["away"])
             st.metric("MAÇ SONUNA KADAR", f"%{detail['p_away_1goal']}")
+            st.caption(f"Dakika: {detail['minute_label']}")
             render_bar(detail["p_away_1goal"], "purple")
 
     st.markdown("---")
