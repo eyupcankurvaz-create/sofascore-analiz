@@ -1,9 +1,7 @@
 
 import streamlit as st
 import requests
-import time
 import math
-from datetime import datetime
 
 # =====================================================
 # SAYFA AYARLARI
@@ -88,10 +86,6 @@ div[data-baseweb="select"] * {
     font-weight: 700;
 }
 
-.stButton button:hover {
-    background: #29496B;
-}
-
 [data-testid="stAlert"] {
     background: #1B2940;
     border: 1px solid #405778;
@@ -103,14 +97,6 @@ div[data-baseweb="select"] * {
 
 hr {
     border-color: #405778;
-}
-
-.match-box {
-    background: #1B2940;
-    border: 1px solid #405778;
-    border-radius: 12px;
-    padding: 18px;
-    margin-bottom: 12px;
 }
 
 .info-box {
@@ -127,15 +113,14 @@ hr {
     color: #55D6E8;
 }
 
-.small-muted {
-    color: #B9C9DF;
-    font-size: 14px;
+.stProgress > div > div > div {
+    background: #36C6D7;
 }
 </style>
 """, unsafe_allow_html=True)
 
 # =====================================================
-# API
+# API AYARLARI
 # =====================================================
 
 API_KEY = st.secrets.get("API_FOOTBALL_KEY", "")
@@ -161,8 +146,7 @@ def api_get(endpoint, params=None):
         )
 
         if response.status_code == 200:
-            data = response.json()
-            return data.get("response", [])
+            return response.json().get("response", [])
 
         st.warning(f"API hatası: {response.status_code}")
         return []
@@ -204,7 +188,6 @@ def get_value(stats, names):
     for item in stats:
         if item.get("type") in names:
             return item.get("value")
-
     return None
 
 
@@ -227,12 +210,12 @@ def get_score(match):
 
 
 def get_minute(match):
-    elapsed = match.get("fixture", {}).get("status", {}).get("elapsed")
-    return elapsed or 0
+    return match.get("fixture", {}).get("status", {}).get("elapsed") or 0
 
 
 def split_stats(match, stats):
     teams = match.get("teams", {})
+
     home_id = teams.get("home", {}).get("id")
     away_id = teams.get("away", {}).get("id")
 
@@ -252,16 +235,32 @@ def split_stats(match, stats):
 
 
 def get_team_data(stats):
-    possession = number(get_value(stats, ["Ball Possession"]))
-    passes = number(get_value(stats, ["Total Passes"]))
-    accurate = number(get_value(stats, ["Passes Accurate"]))
-    pass_percent = number(get_value(stats, ["Passes %"]))
+    possession = number(
+        get_value(stats, ["Ball Possession"])
+    )
+
+    passes = number(
+        get_value(stats, ["Total Passes"])
+    )
+
+    accurate = number(
+        get_value(stats, ["Passes Accurate"])
+    )
+
+    pass_percent = number(
+        get_value(stats, ["Passes %"])
+    )
 
     if pass_percent == 0 and passes > 0 and accurate > 0:
         pass_percent = accurate / passes * 100
 
-    attacks = number(get_value(stats, ["Attacks"]))
-    dangerous = number(get_value(stats, ["Dangerous Attacks"]))
+    attacks = number(
+        get_value(stats, ["Attacks"])
+    )
+
+    dangerous = number(
+        get_value(stats, ["Dangerous Attacks"])
+    )
 
     return {
         "possession": possession,
@@ -274,10 +273,11 @@ def get_team_data(stats):
 
 
 # =====================================================
-# TAKIM GÜCÜ VE BASKI HESABI
+# TAKIM BASKI GÜCÜ
 # =====================================================
 
 def calculate_team_power(data, minute):
+
     possession = data["possession"]
     pass_percent = data["pass_percent"]
     passes = data["passes"]
@@ -286,20 +286,16 @@ def calculate_team_power(data, minute):
 
     power = 0
 
-    # Topa sahip olma
     if possession:
         power += possession * 0.35
 
-    # Pas isabeti
     if pass_percent:
         power += pass_percent * 0.20
 
-    # Pas aktivitesi
     if passes and minute > 0:
         pass_rate = passes / max(minute, 1)
         power += min(pass_rate * 2, 15)
 
-    # Hücum verileri mevcutsa katkı sağlar
     if attacks:
         power += min(attacks / max(minute, 1) * 3, 15)
 
@@ -310,6 +306,7 @@ def calculate_team_power(data, minute):
 
 
 def pressure_comparison(home_power, away_power):
+
     total = home_power + away_power
 
     if total <= 0:
@@ -341,9 +338,10 @@ def calculate_goal_expectation(
     home_goals,
     away_goals
 ):
+
     remaining = max(0, 90 - minute)
 
-    if remaining == 0:
+    if remaining <= 0:
         return 0, 0, 0
 
     total_power = home_power + away_power
@@ -355,14 +353,13 @@ def calculate_goal_expectation(
         home_share = home_power / total_power
         away_share = away_power / total_power
 
-    # Maçın kalan süresine göre temel beklenti
+    # Kalan süre için temel gol beklentisi
     base_expectation = remaining / 90 * 1.35
 
-    # Baskı farkına göre dağılım
     home_lambda = base_expectation * home_share
     away_lambda = base_expectation * away_share
 
-    # Skor durumuna göre küçük düzeltme
+    # Geride olan takımın gol arama ihtimaline küçük etki
     if home_goals < away_goals:
         home_lambda *= 1.15
         away_lambda *= 0.95
@@ -377,32 +374,29 @@ def calculate_goal_expectation(
 
 
 # =====================================================
-# POISSON OLASILIK HESABI
+# EN AZ 1 GOL OLMA İHTİMALİ
 # =====================================================
 
-def poisson_probability(lam, goals):
-    return (math.exp(-lam) * lam ** goals) / math.factorial(goals)
+def calculate_goal_probability(expected_goals):
 
+    # Poisson: kalan sürede sıfır gol olma olasılığı
+    no_goal = math.exp(-expected_goals)
 
-def probability_over(current_goals, expected_remaining, target):
-    required = target + 1 - current_goals
+    # En az bir gol olma olasılığı
+    at_least_one_goal = 1 - no_goal
 
-    if required <= 0:
-        return 100
-
-    probability = 0
-
-    for goals in range(required, 10):
-        probability += poisson_probability(expected_remaining, goals)
-
-    return min(100, max(0, probability * 100))
+    return (
+        at_least_one_goal * 100,
+        no_goal * 100
+    )
 
 
 def next_goal_estimate(home_lambda, away_lambda):
+
     total = home_lambda + away_lambda
 
     if total <= 0:
-        return "Gol beklentisi düşük"
+        return "Gol beklentisi çok düşük"
 
     home_percent = home_lambda / total * 100
     away_percent = away_lambda / total * 100
@@ -423,11 +417,13 @@ def next_goal_estimate(home_lambda, away_lambda):
 st.markdown("# ⚽ MATCH IQ")
 st.caption("Canlı maç analizi • Baskı • Oyun hâkimiyeti • Gol beklentisi")
 
+
 # =====================================================
 # SOL MENÜ
 # =====================================================
 
 with st.sidebar:
+
     st.markdown("## 🔴 CANLI MAÇLAR")
 
     matches = get_live_matches()
@@ -439,15 +435,13 @@ with st.sidebar:
     match_options = {}
 
     for match in matches:
+
         home, away = get_teams(match)
         home_goals, away_goals = get_score(match)
         minute = get_minute(match)
 
-        league = match.get("league", {}).get("name", "")
-
         label = (
-            f"{home} {home_goals}-{away_goals} {away} "
-            f"({minute}')"
+            f"{home} {home_goals}-{away_goals} {away} ({minute}')"
         )
 
         match_options[label] = match
@@ -461,11 +455,11 @@ with st.sidebar:
 
     st.divider()
 
-    st.caption("Veri yenileme aralığı: 60 saniye")
+    st.caption("Veriler 60 saniyede bir yenilenir.")
 
 
 # =====================================================
-# SEÇİLEN MAÇ ANALİZİ
+# MAÇ ANALİZİ
 # =====================================================
 
 @st.fragment(run_every=60)
@@ -474,10 +468,14 @@ def show_match_analysis(match):
     fixture_id = match.get("fixture", {}).get("id")
 
     home, away = get_teams(match)
+
     home_goals, away_goals = get_score(match)
+
     minute = get_minute(match)
 
-    status = match.get("fixture", {}).get("status", {}).get("short", "")
+    status = match.get("fixture", {}).get(
+        "status", {}
+    ).get("short", "")
 
     stats = get_match_stats(fixture_id)
 
@@ -502,20 +500,23 @@ def show_match_analysis(match):
         away_goals
     )
 
-    current_goals = home_goals + away_goals
+    # Kalan sürede en az bir gol ihtimali
+    goal_probability, no_goal_probability = calculate_goal_probability(
+        total_lambda
+    )
 
-    over_25 = probability_over(current_goals, total_lambda, 2)
-    over_35 = probability_over(current_goals, total_lambda, 3)
-
-    next_goal = next_goal_estimate(home_lambda, away_lambda)
+    next_goal = next_goal_estimate(
+        home_lambda,
+        away_lambda
+    )
 
     # =================================================
-    # MAÇ SKORU
+    # SKOR
     # =================================================
 
     st.markdown("---")
 
-    st.markdown(f"### {home}  -  {away}")
+    st.markdown(f"### {home} - {away}")
 
     col1, col2, col3 = st.columns(3)
 
@@ -529,10 +530,12 @@ def show_match_analysis(match):
         st.metric("Deplasman", away)
 
     st.markdown(
-        f"<div class='info-box'>"
-        f"<span class='big-number'>{minute}'</span>"
-        f" &nbsp; Maç durumu: {status}"
-        f"</div>",
+        f"""
+        <div class="info-box">
+            <span class="big-number">{minute}'</span>
+            &nbsp; Maç durumu: {status}
+        </div>
+        """,
         unsafe_allow_html=True
     )
 
@@ -551,7 +554,6 @@ def show_match_analysis(match):
             f"{home} baskı tahmini",
             f"%{home_pressure:.1f}"
         )
-
         st.progress(int(home_pressure))
 
     with col2:
@@ -559,7 +561,6 @@ def show_match_analysis(match):
             f"{away} baskı tahmini",
             f"%{away_pressure:.1f}"
         )
-
         st.progress(int(away_pressure))
 
     # =================================================
@@ -571,6 +572,7 @@ def show_match_analysis(match):
     col1, col2 = st.columns(2)
 
     with col1:
+
         st.metric(
             f"{home} topa sahip olma",
             f"%{home_data['possession']:.0f}"
@@ -578,12 +580,13 @@ def show_match_analysis(match):
         )
 
         st.metric(
-            "Başarılı pas",
+            f"{home} başarılı pas",
             f"{home_data['accurate']:.0f}"
             if home_data["accurate"] else "Veri yok"
         )
 
     with col2:
+
         st.metric(
             f"{away} topa sahip olma",
             f"%{away_data['possession']:.0f}"
@@ -591,7 +594,7 @@ def show_match_analysis(match):
         )
 
         st.metric(
-            "Başarılı pas",
+            f"{away} başarılı pas",
             f"{away_data['accurate']:.0f}"
             if away_data["accurate"] else "Veri yok"
         )
@@ -625,26 +628,30 @@ def show_match_analysis(match):
     st.info(f"🎯 Sonraki gol tahmini: {next_goal}")
 
     # =================================================
-    # ÜST OLASILIKLARI
+    # GOL OLMA İHTİMALİ
     # =================================================
 
-    st.markdown("## 📊 GOL BAHİSİ OLASILIKLARI")
+    st.markdown("## 📊 KALAN SÜREDE GOL OLMA İHTİMALİ")
 
     col1, col2 = st.columns(2)
 
     with col1:
-        if current_goals >= 3:
-            st.metric("2.5 ÜST", "Tamamlandı")
-        else:
-            st.metric("2.5 ÜST", f"%{over_25:.1f}")
-            st.progress(int(over_25))
+
+        st.metric(
+            "En az 1 gol olma ihtimali",
+            f"%{goal_probability:.1f}"
+        )
+
+        st.progress(int(goal_probability))
 
     with col2:
-        if current_goals >= 4:
-            st.metric("3.5 ÜST", "Tamamlandı")
-        else:
-            st.metric("3.5 ÜST", f"%{over_35:.1f}")
-            st.progress(int(over_35))
+
+        st.metric(
+            "Gol olmama ihtimali",
+            f"%{no_goal_probability:.1f}"
+        )
+
+        st.progress(int(no_goal_probability))
 
     # =================================================
     # VERİ UYARISI
@@ -653,22 +660,24 @@ def show_match_analysis(match):
     st.markdown("---")
 
     if not stats:
+
         st.warning(
             "Bu maç için istatistik verisi alınamadı. "
             "Tahminler güvenilir olmayabilir."
         )
 
     elif not home_data["possession"] and not away_data["possession"]:
+
         st.warning(
-            "Takım istatistikleri eksik. Baskı ve gol tahmini "
-            "sınırlı veriye dayanıyor."
+            "Takım istatistikleri eksik. "
+            "Tahmin sınırlı veriye dayanıyor."
         )
 
     else:
+
         st.caption(
-            "Baskı ve gol beklentileri mevcut maç verilerinden "
-            "üretilen yaklaşık model tahminleridir. "
-            "Resmî xG veya PPDA verisi değildir."
+            "Gol ve baskı olasılıkları mevcut verilerden üretilen "
+            "yaklaşık model tahminleridir. Resmî xG veya PPDA değildir."
         )
 
 
