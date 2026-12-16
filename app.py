@@ -4,15 +4,22 @@ import requests
 import math
 
 # =====================================================
-# SAYFA AYARLARI
+# MATCH IQ
 # =====================================================
 
 st.set_page_config(
     page_title="MATCH IQ",
     page_icon="⚽",
-    layout="wide",
-    initial_sidebar_state="expanded"
+    layout="wide"
 )
+
+API_KEY = st.secrets.get("API_FOOTBALL_KEY", "")
+BASE_URL = "https://v3.football.api-sports.io"
+HEADERS = {"x-apisports-key": API_KEY}
+
+if not API_KEY:
+    st.error("API_FOOTBALL_KEY bulunamadı. Secrets ayarını kontrol et.")
+    st.stop()
 
 # =====================================================
 # TASARIM
@@ -24,11 +31,7 @@ st.markdown("""
     background: #101827;
 }
 
-.stApp p,
-.stApp label,
-.stApp li,
-.stMarkdown,
-.stMarkdown p {
+.stApp p, .stApp label, .stMarkdown p {
     color: #F1F5F9 !important;
     font-size: 16px !important;
 }
@@ -42,48 +45,20 @@ h1, h2, h3, h4 {
     background: #0B1220;
 }
 
-[data-testid="stSidebar"] * {
-    color: #F1F5F9 !important;
-}
-
-div[data-testid="stMetric"] {
+[data-testid="stMetric"] {
     background: #1B2940;
     border: 1px solid #405778;
     border-radius: 12px;
-    padding: 15px;
+    padding: 12px;
 }
 
-div[data-testid="stMetricLabel"] * {
+[data-testid="stMetricLabel"] * {
     color: #B9C9DF !important;
-    font-size: 14px !important;
 }
 
-div[data-testid="stMetricValue"] * {
+[data-testid="stMetricValue"] * {
     color: #FFFFFF !important;
-    font-size: 27px !important;
     font-weight: 800 !important;
-}
-
-div[data-testid="stMetricDelta"] * {
-    color: #55D6E8 !important;
-}
-
-.stCaption,
-[data-testid="stCaptionContainer"] * {
-    color: #B9C9DF !important;
-}
-
-div[data-baseweb="select"] * {
-    color: #FFFFFF !important;
-    background-color: #1B2940 !important;
-}
-
-.stButton button {
-    background: #203653;
-    color: #FFFFFF !important;
-    border: 1px solid #55D6E8;
-    border-radius: 9px;
-    font-weight: 700;
 }
 
 [data-testid="stAlert"] {
@@ -92,49 +67,53 @@ div[data-baseweb="select"] * {
 }
 
 [data-testid="stAlert"] p {
-    color: #FFFFFF !important;
+    color: white !important;
+}
+
+.stCaption, [data-testid="stCaptionContainer"] * {
+    color: #B9C9DF !important;
+}
+
+.stProgress > div > div > div {
+    background: #36C6D7;
 }
 
 hr {
     border-color: #405778;
 }
 
-.info-box {
-    background: #172338;
-    border: 1px solid #405778;
-    border-radius: 12px;
-    padding: 16px;
-    margin: 8px 0;
-}
-
-.big-number {
-    font-size: 28px;
+.team-name {
+    color: white;
+    font-size: 19px;
     font-weight: 800;
-    color: #55D6E8;
 }
 
-.stProgress > div > div > div {
-    background: #36C6D7;
+.match-info {
+    color: #B9C9DF;
+    font-size: 13px;
+}
+
+.high {
+    color: #38D996;
+    font-weight: 800;
+}
+
+.medium {
+    color: #FFD166;
+    font-weight: 800;
+}
+
+.low {
+    color: #F08B8B;
+    font-weight: 800;
 }
 </style>
 """, unsafe_allow_html=True)
 
+
 # =====================================================
-# API AYARLARI
+# API İŞLEMLERİ
 # =====================================================
-
-API_KEY = st.secrets.get("API_FOOTBALL_KEY", "")
-
-BASE_URL = "https://v3.football.api-sports.io"
-
-HEADERS = {
-    "x-apisports-key": API_KEY
-}
-
-if not API_KEY:
-    st.error("API_FOOTBALL_KEY bulunamadı. Streamlit Secrets ayarını kontrol et.")
-    st.stop()
-
 
 def api_get(endpoint, params=None):
     try:
@@ -148,178 +127,190 @@ def api_get(endpoint, params=None):
         if response.status_code == 200:
             return response.json().get("response", [])
 
-        st.warning(f"API hatası: {response.status_code}")
         return []
 
     except requests.RequestException:
-        st.warning("API bağlantısı kurulamadı.")
         return []
 
-
-# =====================================================
-# CANLI MAÇLAR
-# =====================================================
 
 @st.cache_data(ttl=60)
 def get_live_matches():
     return api_get("/fixtures", {"live": "all"})
 
 
-@st.cache_data(ttl=60)
+@st.cache_data(ttl=300)
 def get_match_stats(fixture_id):
-    return api_get("/fixtures/statistics", {"fixture": fixture_id})
+    return api_get(
+        "/fixtures/statistics",
+        {"fixture": fixture_id}
+    )
 
 
 # =====================================================
-# YARDIMCI FONKSİYONLAR
+# MAÇ BİLGİLERİ
+# =====================================================
+
+def get_info(match):
+
+    fixture = match.get("fixture", {})
+    teams = match.get("teams", {})
+    goals = match.get("goals", {})
+    league = match.get("league", {})
+    status = fixture.get("status", {})
+
+    return {
+        "id": fixture.get("id"),
+        "home": teams.get("home", {}).get("name", "Ev Sahibi"),
+        "away": teams.get("away", {}).get("name", "Deplasman"),
+        "home_id": teams.get("home", {}).get("id"),
+        "away_id": teams.get("away", {}).get("id"),
+        "home_goals": goals.get("home") or 0,
+        "away_goals": goals.get("away") or 0,
+        "minute": status.get("elapsed") or 0,
+        "status": status.get("short", ""),
+        "league": league.get("name", "")
+    }
+
+
+def get_remaining_time(info):
+
+    minute = info["minute"]
+
+    if info["status"] in ["ET", "BT"]:
+        return max(0, 120 - minute), 120
+
+    return max(0, 90 - minute), 90
+
+
+# =====================================================
+# İSTATİSTİKLER
 # =====================================================
 
 def number(value):
+
     if value is None:
         return 0
 
     try:
-        return float(str(value).replace("%", "").replace(",", "."))
+        return float(
+            str(value).replace("%", "").replace(",", ".")
+        )
     except (ValueError, TypeError):
         return 0
 
 
-def get_value(stats, names):
+def get_stat(stats, name):
+
     for item in stats:
-        if item.get("type") in names:
+        if item.get("type") == name:
             return item.get("value")
+
     return None
 
 
-def get_teams(match):
-    teams = match.get("teams", {})
+def get_team_stats(match, stats):
 
-    return (
-        teams.get("home", {}).get("name", "Ev Sahibi"),
-        teams.get("away", {}).get("name", "Deplasman")
-    )
-
-
-def get_score(match):
-    goals = match.get("goals", {})
-
-    return (
-        goals.get("home") or 0,
-        goals.get("away") or 0
-    )
-
-
-def get_minute(match):
-    return match.get("fixture", {}).get("status", {}).get("elapsed") or 0
-
-
-def split_stats(match, stats):
-    teams = match.get("teams", {})
-
-    home_id = teams.get("home", {}).get("id")
-    away_id = teams.get("away", {}).get("id")
+    home_id = match.get("teams", {}).get("home", {}).get("id")
+    away_id = match.get("teams", {}).get("away", {}).get("id")
 
     home_stats = []
     away_stats = []
 
-    for team_stats in stats:
-        team_id = team_stats.get("team", {}).get("id")
+    for item in stats:
+
+        team_id = item.get("team", {}).get("id")
 
         if team_id == home_id:
-            home_stats = team_stats.get("statistics", [])
+            home_stats = item.get("statistics", [])
 
         elif team_id == away_id:
-            away_stats = team_stats.get("statistics", [])
+            away_stats = item.get("statistics", [])
 
     return home_stats, away_stats
 
 
-def get_team_data(stats):
+def read_team_data(stats):
+
     possession = number(
-        get_value(stats, ["Ball Possession"])
+        get_stat(stats, "Ball Possession")
     )
 
     passes = number(
-        get_value(stats, ["Total Passes"])
+        get_stat(stats, "Total passes")
     )
 
     accurate = number(
-        get_value(stats, ["Passes Accurate"])
+        get_stat(stats, "Passes accurate")
     )
 
-    pass_percent = number(
-        get_value(stats, ["Passes %"])
+    accuracy = number(
+        get_stat(stats, "Passes %")
     )
 
-    if pass_percent == 0 and passes > 0 and accurate > 0:
-        pass_percent = accurate / passes * 100
-
-    attacks = number(
-        get_value(stats, ["Attacks"])
-    )
-
-    dangerous = number(
-        get_value(stats, ["Dangerous Attacks"])
-    )
+    if accuracy == 0 and passes > 0 and accurate > 0:
+        accuracy = accurate / passes * 100
 
     return {
         "possession": possession,
         "passes": passes,
         "accurate": accurate,
-        "pass_percent": pass_percent,
-        "attacks": attacks,
-        "dangerous": dangerous
+        "accuracy": accuracy
     }
 
 
 # =====================================================
-# TAKIM BASKI GÜCÜ
+# TAKIM BASKISI
 # =====================================================
 
-def calculate_team_power(data, minute):
+def calculate_pressure(data, minute):
 
     possession = data["possession"]
-    pass_percent = data["pass_percent"]
     passes = data["passes"]
-    attacks = data["attacks"]
-    dangerous = data["dangerous"]
+    accuracy = data["accuracy"]
 
-    power = 0
+    if not possession and not passes and not accuracy:
+        return None
 
-    if possession:
-        power += possession * 0.35
+    if minute <= 0:
+        return None
 
-    if pass_percent:
-        power += pass_percent * 0.20
+    pass_rate = passes / minute
 
-    if passes and minute > 0:
-        pass_rate = passes / max(minute, 1)
-        power += min(pass_rate * 2, 15)
+    # Pas aktivitesini 0-100 aralığında değerlendir
+    pass_activity = min(100, pass_rate / 15 * 100)
 
-    if attacks:
-        power += min(attacks / max(minute, 1) * 3, 15)
+    # Baskı tahmini:
+    # Topa sahip olma + pas temposu + pas isabeti
+    score = (
+        possession * 0.45
+        + pass_activity * 0.35
+        + accuracy * 0.20
+    )
 
-    if dangerous:
-        power += min(dangerous / max(minute, 1) * 5, 20)
-
-    return power
+    return score
 
 
-def pressure_comparison(home_power, away_power):
+def calculate_team_pressure(home_data, away_data, minute):
 
-    total = home_power + away_power
+    home_score = calculate_pressure(home_data, minute)
+    away_score = calculate_pressure(away_data, minute)
+
+    if home_score is None or away_score is None:
+        return 50, 50, "Yetersiz veri"
+
+    total = home_score + away_score
 
     if total <= 0:
-        return 50, 50, "Veri yetersiz"
+        return 50, 50, "Yetersiz veri"
 
-    home_percent = home_power / total * 100
-    away_percent = away_power / total * 100
+    home_percent = home_score / total * 100
+    away_percent = away_score / total * 100
 
-    if home_percent > away_percent + 5:
-        result = "Ev sahibi daha baskılı"
+    if home_percent >= away_percent + 5:
+        result = "Ev sahibi daha baskılı oynuyor"
 
-    elif away_percent > home_percent + 5:
-        result = "Deplasman daha baskılı"
+    elif away_percent >= home_percent + 5:
+        result = "Deplasman daha baskılı oynuyor"
 
     else:
         result = "Baskı dengeli"
@@ -328,357 +319,283 @@ def pressure_comparison(home_power, away_power):
 
 
 # =====================================================
-# GOL BEKLENTİSİ
+# GOL BEKLENTİSİ VE TAKIM GOL İHTİMALİ
 # =====================================================
 
-def calculate_goal_expectation(
-    minute,
-    home_power,
-    away_power,
-    home_goals,
-    away_goals
-):
+def calculate_goal_model(info, home_pressure, away_pressure):
 
-    remaining = max(0, 90 - minute)
+    remaining, duration = get_remaining_time(info)
 
     if remaining <= 0:
         return 0, 0, 0
 
-    total_power = home_power + away_power
+    # Kalan süreye göre temel gol beklentisi
+    total_expected = (remaining / duration) * 1.20
 
-    if total_power <= 0:
-        home_share = 0.50
-        away_share = 0.50
+    # Baskı oranını gol beklentisine dağıt
+    total_pressure = home_pressure + away_pressure
+
+    if total_pressure <= 0:
+        home_share = 0.5
+        away_share = 0.5
     else:
-        home_share = home_power / total_power
-        away_share = away_power / total_power
+        home_share = home_pressure / total_pressure
+        away_share = away_pressure / total_pressure
 
-    # Kalan süre için temel gol beklentisi
-    base_expectation = remaining / 90 * 1.35
+    # Önde olan takımın gol arama payını biraz azalt,
+    # geride olan takımın gol arama payını biraz artır.
+    if info["minute"] >= 55:
 
-    home_lambda = base_expectation * home_share
-    away_lambda = base_expectation * away_share
+        if info["home_goals"] < info["away_goals"]:
+            home_share *= 1.15
+            away_share *= 0.90
 
-    # Geride olan takımın gol arama ihtimaline küçük etki
-    if home_goals < away_goals:
-        home_lambda *= 1.15
-        away_lambda *= 0.95
+        elif info["away_goals"] < info["home_goals"]:
+            away_share *= 1.15
+            home_share *= 0.90
 
-    elif away_goals < home_goals:
-        away_lambda *= 1.15
-        home_lambda *= 0.95
+        share_total = home_share + away_share
+        home_share /= share_total
+        away_share /= share_total
 
-    total_lambda = home_lambda + away_lambda
+    home_expected = total_expected * home_share
+    away_expected = total_expected * away_share
 
-    return home_lambda, away_lambda, total_lambda
+    # Takımların ayrı ayrı en az bir gol atma ihtimali
+    home_goal_probability = (
+        1 - math.exp(-home_expected)
+    ) * 100
 
+    away_goal_probability = (
+        1 - math.exp(-away_expected)
+    ) * 100
 
-# =====================================================
-# EN AZ 1 GOL OLMA İHTİMALİ
-# =====================================================
-
-def calculate_goal_probability(expected_goals):
-
-    # Poisson: kalan sürede sıfır gol olma olasılığı
-    no_goal = math.exp(-expected_goals)
-
-    # En az bir gol olma olasılığı
-    at_least_one_goal = 1 - no_goal
+    # Maçta en az bir gol olma ihtimali
+    total_goal_probability = (
+        1 - math.exp(-(home_expected + away_expected))
+    ) * 100
 
     return (
-        at_least_one_goal * 100,
-        no_goal * 100
+        home_goal_probability,
+        away_goal_probability,
+        total_goal_probability
     )
 
 
-def next_goal_estimate(home_lambda, away_lambda):
+# =====================================================
+# OLASILIK ETİKETİ
+# =====================================================
 
-    total = home_lambda + away_lambda
+def get_level(value):
 
-    if total <= 0:
-        return "Gol beklentisi çok düşük"
+    if value >= 60:
+        return "YÜKSEK", "high"
 
-    home_percent = home_lambda / total * 100
-    away_percent = away_lambda / total * 100
+    elif value >= 40:
+        return "ORTA", "medium"
 
-    if home_percent > away_percent + 5:
-        return "Ev sahibi golü daha olası"
-
-    elif away_percent > home_percent + 5:
-        return "Deplasman golü daha olası"
-
-    return "İki takımın gol ihtimali yakın"
+    return "DÜŞÜK", "low"
 
 
 # =====================================================
-# BAŞLIK
+# ANA EKRAN
 # =====================================================
 
 st.markdown("# ⚽ MATCH IQ")
-st.caption("Canlı maç analizi • Baskı • Oyun hâkimiyeti • Gol beklentisi")
+st.caption(
+    "Canlı maç taraması • Takım baskısı • Takım gol ihtimali"
+)
+
+st.markdown("---")
 
 
-# =====================================================
-# SOL MENÜ
-# =====================================================
-
-with st.sidebar:
-
-    st.markdown("## 🔴 CANLI MAÇLAR")
+@st.fragment(run_every=60)
+def live_dashboard():
 
     matches = get_live_matches()
 
     if not matches:
         st.warning("Şu anda canlı maç bulunamadı.")
-        st.stop()
+        return
 
-    match_options = {}
+    live_statuses = ["1H", "HT", "2H", "ET", "BT", "LIVE"]
+
+    results = []
 
     for match in matches:
 
-        home, away = get_teams(match)
-        home_goals, away_goals = get_score(match)
-        minute = get_minute(match)
+        info = get_info(match)
 
-        label = (
-            f"{home} {home_goals}-{away_goals} {away} ({minute}')"
+        if info["status"] not in live_statuses:
+            continue
+
+        stats = get_match_stats(info["id"])
+
+        home_stats, away_stats = get_team_stats(match, stats)
+
+        home_data = read_team_data(home_stats)
+        away_data = read_team_data(away_stats)
+
+        home_pressure, away_pressure, pressure_text = (
+            calculate_team_pressure(
+                home_data,
+                away_data,
+                info["minute"]
+            )
         )
 
-        match_options[label] = match
+        home_goal, away_goal, total_goal = calculate_goal_model(
+            info,
+            home_pressure,
+            away_pressure
+        )
 
-    selected_label = st.selectbox(
-        "Analiz etmek istediğin maçı seç",
-        list(match_options.keys())
+        info["home_pressure"] = home_pressure
+        info["away_pressure"] = away_pressure
+        info["pressure_text"] = pressure_text
+
+        info["home_goal"] = home_goal
+        info["away_goal"] = away_goal
+        info["total_goal"] = total_goal
+
+        info["has_stats"] = bool(
+            home_data["possession"]
+            or away_data["possession"]
+            or home_data["passes"]
+            or away_data["passes"]
+        )
+
+        results.append(info)
+
+    if not results:
+        st.warning("Analiz edilecek canlı maç bulunamadı.")
+        return
+
+    # En yüksek gol ihtimalli maçlar üste
+    results.sort(
+        key=lambda x: x["total_goal"],
+        reverse=True
     )
 
-    selected_match = match_options[selected_label]
-
-    st.divider()
-
-    st.caption("Veriler 60 saniyede bir yenilenir.")
-
-
-# =====================================================
-# MAÇ ANALİZİ
-# =====================================================
-
-@st.fragment(run_every=60)
-def show_match_analysis(match):
-
-    fixture_id = match.get("fixture", {}).get("id")
-
-    home, away = get_teams(match)
-
-    home_goals, away_goals = get_score(match)
-
-    minute = get_minute(match)
-
-    status = match.get("fixture", {}).get(
-        "status", {}
-    ).get("short", "")
-
-    stats = get_match_stats(fixture_id)
-
-    home_stats, away_stats = split_stats(match, stats)
-
-    home_data = get_team_data(home_stats)
-    away_data = get_team_data(away_stats)
-
-    home_power = calculate_team_power(home_data, minute)
-    away_power = calculate_team_power(away_data, minute)
-
-    home_pressure, away_pressure, pressure_result = pressure_comparison(
-        home_power,
-        away_power
+    high_count = sum(
+        1 for item in results
+        if item["total_goal"] >= 60
     )
-
-    home_lambda, away_lambda, total_lambda = calculate_goal_expectation(
-        minute,
-        home_power,
-        away_power,
-        home_goals,
-        away_goals
-    )
-
-    # Kalan sürede en az bir gol ihtimali
-    goal_probability, no_goal_probability = calculate_goal_probability(
-        total_lambda
-    )
-
-    next_goal = next_goal_estimate(
-        home_lambda,
-        away_lambda
-    )
-
-    # =================================================
-    # SKOR
-    # =================================================
-
-    st.markdown("---")
-
-    st.markdown(f"### {home} - {away}")
 
     col1, col2, col3 = st.columns(3)
 
     with col1:
-        st.metric("Ev sahibi", home)
+        st.metric("Canlı maç", len(results))
 
     with col2:
-        st.metric("SKOR", f"{home_goals} - {away_goals}")
+        st.metric("Yüksek gol ihtimalli", high_count)
 
     with col3:
-        st.metric("Deplasman", away)
+        st.metric("Analiz edilen", len(results))
 
-    st.markdown(
-        f"""
-        <div class="info-box">
-            <span class="big-number">{minute}'</span>
-            &nbsp; Maç durumu: {status}
-        </div>
-        """,
-        unsafe_allow_html=True
-    )
+    st.markdown("---")
+    st.markdown("## 🔥 GOL İHTİMALİ YÜKSEK MAÇLAR")
 
-    # =================================================
-    # BASKI ANALİZİ
-    # =================================================
+    for index, item in enumerate(results):
 
-    st.markdown("## 🔥 TAKIM BASKISI")
+        total = item["total_goal"]
+        home_goal = item["home_goal"]
+        away_goal = item["away_goal"]
 
-    st.markdown(f"**{pressure_result}**")
+        level, css = get_level(total)
 
-    col1, col2 = st.columns(2)
+        with st.container(border=True):
 
-    with col1:
-        st.metric(
-            f"{home} baskı tahmini",
-            f"%{home_pressure:.1f}"
-        )
-        st.progress(int(home_pressure))
+            st.markdown(
+                f"<div class='team-name'>"
+                f"{index + 1}. {item['home']} "
+                f"{item['home_goals']} - "
+                f"{item['away_goals']} {item['away']}"
+                f"</div>",
+                unsafe_allow_html=True
+            )
 
-    with col2:
-        st.metric(
-            f"{away} baskı tahmini",
-            f"%{away_pressure:.1f}"
-        )
-        st.progress(int(away_pressure))
+            st.markdown(
+                f"<div class='match-info'>"
+                f"{item['league']} • {item['minute']}'"
+                f"</div>",
+                unsafe_allow_html=True
+            )
 
-    # =================================================
-    # OYUN HÂKİMİYETİ
-    # =================================================
+            st.markdown(
+                f"<span class='{css}'>{level} GOL İHTİMALİ</span>",
+                unsafe_allow_html=True
+            )
 
-    st.markdown("## 🎮 OYUN HÂKİMİYETİ")
+            st.metric(
+                "Maçta en az 1 gol olma ihtimali",
+                f"%{total:.1f}"
+            )
 
-    col1, col2 = st.columns(2)
+            st.progress(int(total))
 
-    with col1:
+            st.markdown("#### 🏟️ Takım baskısı")
 
-        st.metric(
-            f"{home} topa sahip olma",
-            f"%{home_data['possession']:.0f}"
-            if home_data["possession"] else "Veri yok"
-        )
+            col1, col2 = st.columns(2)
 
-        st.metric(
-            f"{home} başarılı pas",
-            f"{home_data['accurate']:.0f}"
-            if home_data["accurate"] else "Veri yok"
-        )
+            with col1:
+                st.metric(
+                    f"{item['home']} baskısı",
+                    f"%{item['home_pressure']:.1f}"
+                )
+                st.progress(int(item["home_pressure"]))
 
-    with col2:
+            with col2:
+                st.metric(
+                    f"{item['away']} baskısı",
+                    f"%{item['away_pressure']:.1f}"
+                )
+                st.progress(int(item["away_pressure"]))
 
-        st.metric(
-            f"{away} topa sahip olma",
-            f"%{away_data['possession']:.0f}"
-            if away_data["possession"] else "Veri yok"
-        )
+            st.info(item["pressure_text"])
 
-        st.metric(
-            f"{away} başarılı pas",
-            f"{away_data['accurate']:.0f}"
-            if away_data["accurate"] else "Veri yok"
-        )
+            st.markdown("#### ⚽ Hangi takım gol atmaya daha yakın?")
 
-    # =================================================
-    # GOL BEKLENTİSİ
-    # =================================================
+            col1, col2 = st.columns(2)
 
-    st.markdown("## ⚽ GOL BEKLENTİSİ")
+            with col1:
+                st.metric(
+                    f"{item['home']} gol ihtimali",
+                    f"%{home_goal:.1f}"
+                )
 
-    col1, col2, col3 = st.columns(3)
+            with col2:
+                st.metric(
+                    f"{item['away']} gol ihtimali",
+                    f"%{away_goal:.1f}"
+                )
 
-    with col1:
-        st.metric(
-            f"{home} gol beklentisi",
-            f"{home_lambda:.2f}"
-        )
+            if home_goal > away_goal + 3:
+                st.success(
+                    f"Gol atmaya daha yakın takım: {item['home']}"
+                )
 
-    with col2:
-        st.metric(
-            f"{away} gol beklentisi",
-            f"{away_lambda:.2f}"
-        )
+            elif away_goal > home_goal + 3:
+                st.success(
+                    f"Gol atmaya daha yakın takım: {item['away']}"
+                )
 
-    with col3:
-        st.metric(
-            "Kalan gol beklentisi",
-            f"{total_lambda:.2f}"
-        )
+            else:
+                st.info("İki takımın gol ihtimali birbirine yakın.")
 
-    st.info(f"🎯 Sonraki gol tahmini: {next_goal}")
-
-    # =================================================
-    # GOL OLMA İHTİMALİ
-    # =================================================
-
-    st.markdown("## 📊 KALAN SÜREDE GOL OLMA İHTİMALİ")
-
-    col1, col2 = st.columns(2)
-
-    with col1:
-
-        st.metric(
-            "En az 1 gol olma ihtimali",
-            f"%{goal_probability:.1f}"
-        )
-
-        st.progress(int(goal_probability))
-
-    with col2:
-
-        st.metric(
-            "Gol olmama ihtimali",
-            f"%{no_goal_probability:.1f}"
-        )
-
-        st.progress(int(no_goal_probability))
-
-    # =================================================
-    # VERİ UYARISI
-    # =================================================
+            if not item["has_stats"]:
+                st.warning(
+                    "Bu maçta yeterli takım istatistiği bulunamadı. "
+                    "Baskı ve takım gol tahmini güvenilir olmayabilir."
+                )
 
     st.markdown("---")
 
-    if not stats:
-
-        st.warning(
-            "Bu maç için istatistik verisi alınamadı. "
-            "Tahminler güvenilir olmayabilir."
-        )
-
-    elif not home_data["possession"] and not away_data["possession"]:
-
-        st.warning(
-            "Takım istatistikleri eksik. "
-            "Tahmin sınırlı veriye dayanıyor."
-        )
-
-    else:
-
-        st.caption(
-            "Gol ve baskı olasılıkları mevcut verilerden üretilen "
-            "yaklaşık model tahminleridir. Resmî xG veya PPDA değildir."
-        )
+    st.caption(
+        "Tahminler model hesaplamasıdır. Baskı; topa sahip olma, "
+        "pas temposu ve pas isabetinden tahmin edilir. "
+        "Resmî PPDA veya xG değildir. Şut ve korner kullanılmaz."
+    )
 
 
-show_match_analysis(selected_match)
+live_dashboard()
