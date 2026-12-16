@@ -11,25 +11,65 @@ st.set_page_config(
 
 st.markdown("""
 <style>
-.stApp {background:#101418;color:white;}
-.block-container {max-width:1000px;padding-top:2rem;}
-h1,h2,h3,p,label {color:#f1f5f9 !important;}
-.match-card,.analysis-card {
-    background:#1b232c;
-    border:1px solid #303b47;
-    border-radius:12px;
-    padding:22px;
-    margin:12px 0;
+.stApp {
+    background: #101418;
+    color: #f1f5f9;
 }
-.match-card {text-align:center;}
-.score {font-size:34px;font-weight:bold;margin:12px 0;}
-.muted {color:#9ca3af;font-size:13px;}
-.result {font-size:18px;font-weight:bold;}
+.block-container {
+    max-width: 1600px;
+    padding: 1.5rem 2rem;
+}
+h1,h2,h3,p,label {
+    color: #f1f5f9 !important;
+}
+section[data-testid="stSidebar"] {
+    background: #151d25;
+}
+.panel {
+    background: #1b232c;
+    border: 1px solid #303b47;
+    border-radius: 12px;
+    padding: 20px;
+    min-height: 145px;
+    margin-bottom: 12px;
+}
+.match-panel {
+    background: #1b232c;
+    border: 1px solid #303b47;
+    border-radius: 12px;
+    padding: 25px;
+    text-align: center;
+    margin-bottom: 15px;
+}
+.score {
+    font-size: clamp(24px, 3vw, 38px);
+    font-weight: 750;
+    margin: 15px 0;
+}
+.muted {
+    color: #9ca3af;
+    font-size: 13px;
+}
+.result {
+    font-size: 19px;
+    font-weight: 650;
+    margin-top: 12px;
+}
+.status {
+    color: #22c55e;
+    font-weight: bold;
+}
+div[data-testid="stMetric"] {
+    background: #1b232c;
+    border: 1px solid #303b47;
+    border-radius: 10px;
+    padding: 12px;
+}
 </style>
 """, unsafe_allow_html=True)
 
 st.title("⚽ Canlı Maç Analizi")
-st.caption("Maçını seç ve analiz ekranında kal.")
+st.caption("Maç seçimi ve anlık gol tehdidi değerlendirmesi")
 
 try:
     API_KEY = st.secrets["API_FOOTBALL_KEY"]
@@ -59,7 +99,7 @@ def api_request(endpoint, params=None):
         return data.get("response", [])
 
     except requests.exceptions.RequestException as e:
-        st.error(f"Bağlantı hatası: {e}")
+        st.error(f"API bağlantı hatası: {e}")
         return []
 
 
@@ -81,142 +121,121 @@ def num(value):
         return 0
 
 
-def team_scores(stats):
-    home = stats[0]["statistics"]
-    away = stats[1]["statistics"]
+def calculate_team(stats):
+    shots = num(get_stat(stats, "Total Shots"))
+    target = num(get_stat(stats, "Shots on Goal"))
+    corners = num(get_stat(stats, "Corner Kicks"))
+    possession = num(get_stat(stats, "Ball Possession"))
+    inside = num(get_stat(stats, "Shots insidebox"))
 
-    def calculate(team):
-        shots = num(get_stat(team, "Total Shots"))
-        target = num(get_stat(team, "Shots on Goal"))
-        corners = num(get_stat(team, "Corner Kicks"))
-        possession = num(get_stat(team, "Ball Possession"))
-        inside = num(get_stat(team, "Shots insidebox"))
+    pressure = (
+        shots * 2 + target * 4 + corners * 2
+        + possession * 0.15 + inside
+    )
 
-        pressure = (
-            shots * 2 + target * 4 + corners * 2
-            + possession * 0.15 + inside
-        )
+    threat = target * 5 + inside * 3 + shots * 1.5 + corners
 
-        threat = (
-            target * 5 + inside * 3 + shots * 1.5 + corners
-        )
-
-        return pressure, threat
-
-    return calculate(home), calculate(away)
-
-
-def compare(a, b, home, away, title):
-    total = a + b
-    if total == 0:
-        return f"{title}: Yeterli veri yok."
-
-    if abs(a - b) / total < 0.10:
-        return f"{title}: İki takım birbirine yakın."
-
-    return f"{title}: {home if a > b else away} önde."
+    return pressure, threat
 
 
 def goal_level(value):
     if value < 15:
         return "Düşük"
-    elif value < 30:
+    if value < 30:
         return "Orta"
     return "Yüksek"
 
 
-def first_half_estimate(home_threat, away_threat, minute, home_goals, away_goals):
+def compare(a, b, home, away, title):
+    total = a + b
+    if total == 0:
+        return f"{title}: Veri yetersiz"
+    if abs(a - b) / total < 0.10:
+        return f"{title}: Dengeli"
+    return f"{title}: {home if a > b else away} önde"
+
+
+def first_half_estimate(ht, at, minute, goals):
     if minute >= 45:
-        return "İlk yarı tamamlandı."
-
+        return "İlk yarı tamamlandı"
     remaining = max(0, 45 - minute)
-    score = (home_threat + away_threat) * (remaining / 45)
-
-    if home_goals + away_goals > 0:
+    score = (ht + at) * remaining / 45
+    if goals > 0:
         score += 5
-
     return goal_level(score)
 
 
-def second_half_estimate(home_threat, away_threat, minute):
+def second_half_estimate(ht, at, minute):
     if minute >= 90:
-        return "Maçın normal süresi tamamlandı."
-
+        return "Normal süre tamamlandı"
     remaining = max(0, 90 - minute)
-    score = (home_threat + away_threat) * (remaining / 90)
-
+    score = (ht + at) * remaining / 90
     return goal_level(score)
 
 
-def fixture_label(match):
+def match_label(match):
     fixture = match["fixture"]
     teams = match["teams"]
     goals = match["goals"]
 
-    home = teams["home"]["name"]
-    away = teams["away"]["name"]
     hg = goals["home"] if goals["home"] is not None else 0
     ag = goals["away"] if goals["away"] is not None else 0
-
     elapsed = fixture["status"].get("elapsed")
     minute = f"{elapsed}'" if elapsed is not None else fixture["status"]["short"]
 
-    return f"{home} {hg}-{ag} {away} | {minute}"
+    return (
+        f"{teams['home']['name']} {hg}-{ag} "
+        f"{teams['away']['name']} | {minute}"
+    )
 
 
-# Maç seçimi sadece ana uygulama alanında yapılır.
-# Fragment yalnızca seçilmiş maçın verisini yeniler.
-if "selected_fixture_id" not in st.session_state:
-    st.session_state.selected_fixture_id = None
-
+# Maç listesi
 live_matches = api_request("/fixtures", {"live": "all"})
 
 if not live_matches:
     st.warning("Şu anda canlı maç bulunamadı.")
     st.stop()
 
-match_map = {
-    m["fixture"]["id"]: m
-    for m in live_matches
-}
-
-st.markdown(f"### 🟢 Canlı maçlar: {len(live_matches)}")
-
+match_map = {m["fixture"]["id"]: m for m in live_matches}
 available_ids = list(match_map.keys())
 
-if (
-    st.session_state.selected_fixture_id is not None
-    and st.session_state.selected_fixture_id not in match_map
-):
-    st.info("Seçtiğin maç canlı maç listesinde şu anda görünmüyor. Seçimin korunuyor.")
+if "selected_fixture_id" not in st.session_state:
+    st.session_state.selected_fixture_id = available_ids[0]
 
-# Kullanıcı seçimini değiştirirse session state güncellenir.
-selected_id = st.selectbox(
-    "Analiz edilecek maçı seç:",
-    options=available_ids,
-    index=(
-        available_ids.index(st.session_state.selected_fixture_id)
-        if st.session_state.selected_fixture_id in available_ids
-        else 0
-    ),
-    format_func=lambda x: fixture_label(match_map[x]),
-    key="match_selector"
-)
+# Seçili maç artık canlı listede değilse yeni bir seçim yap.
+if st.session_state.selected_fixture_id not in match_map:
+    st.session_state.selected_fixture_id = available_ids[0]
 
-if selected_id != st.session_state.selected_fixture_id:
-    st.session_state.selected_fixture_id = selected_id
+# Sol ve sağ alanlar
+left, right = st.columns([1.05, 2.5], gap="large")
 
+with left:
+    st.markdown("### 🟢 Canlı maçlar")
+    st.caption(f"{len(live_matches)} maç yayında")
 
-@st.fragment(run_every=60)
-def selected_match_dashboard(fixture_id):
-
-    match_data = api_request(
-        "/fixtures",
-        {"id": fixture_id}
+    selected_id = st.selectbox(
+        "Maç seç",
+        options=available_ids,
+        index=available_ids.index(st.session_state.selected_fixture_id),
+        format_func=lambda x: match_label(match_map[x]),
+        key="match_selector"
     )
 
+    st.session_state.selected_fixture_id = selected_id
+
+    st.markdown("---")
+    st.markdown("**Bilgi**")
+    st.caption("Analiz seçtiğin maç için yapılır.")
+    st.caption("Veriler 60 saniyede bir yenilenir.")
+
+# Yalnızca sağdaki analiz alanı yenilenir.
+@st.fragment(run_every=60)
+def match_analysis(fixture_id):
+
+    match_data = api_request("/fixtures", {"id": fixture_id})
+
     if not match_data:
-        st.warning("Seçtiğin maçın güncel bilgisi alınamadı. Seçimin korunuyor.")
+        st.warning("Seçilen maçın verisi şu anda alınamıyor.")
         return
 
     match = match_data[0]
@@ -234,89 +253,99 @@ def selected_match_dashboard(fixture_id):
     minute = elapsed if elapsed is not None else 0
     minute_text = f"{elapsed}'" if elapsed is not None else fixture["status"]["short"]
 
-    st.markdown("---")
-
-    st.markdown(f"""
-    <div class="match-card">
-        <div class="muted">{match['league']['name']}</div>
-        <div class="score">{home} &nbsp; {hg}-{ag} &nbsp; {away}</div>
-        <div style="color:#22c55e;font-size:18px;font-weight:bold;">
-            ● {minute_text}
-        </div>
-    </div>
-    """, unsafe_allow_html=True)
-
     stats = api_request(
         "/fixtures/statistics",
         {"fixture": fixture_id}
     )
 
-    if len(stats) < 2:
-        st.info("Bu maç için henüz yeterli analiz verisi yok.")
-        return
+    with right:
+        st.markdown("### Maç ekranı")
 
-    home_scores, away_scores = team_scores(stats)
-    hp, ht = home_scores
-    ap, at = away_scores
-
-    st.markdown("### Takım analizi")
-
-    st.markdown(f"""
-    <div class="analysis-card">
-        <div class="result">🔎 {compare(hp, ap, home, away, "Baskı")}</div>
-        <br>
-        <div class="result">⚽ {compare(ht, at, home, away, "Gol tehdidi")}</div>
-    </div>
-    """, unsafe_allow_html=True)
-
-    st.markdown("### Gol beklentisi")
-
-    first_half = first_half_estimate(ht, at, minute, hg, ag)
-    second_half = second_half_estimate(ht, at, minute)
-
-    home_expectation = goal_level(ht)
-    away_expectation = goal_level(at)
-    total_expectation = goal_level(ht + at)
-
-    col1, col2 = st.columns(2)
-
-    with col1:
         st.markdown(f"""
-        <div class="analysis-card">
-            <div class="muted">İLK YARI GOL BEKLENTİSİ</div>
-            <div class="result">{first_half}</div>
+        <div class="match-panel">
+            <div class="muted">{match['league']['name']}</div>
+            <div class="score">{home} &nbsp; {hg} - {ag} &nbsp; {away}</div>
+            <div class="status">● {minute_text}</div>
         </div>
         """, unsafe_allow_html=True)
 
-    with col2:
-        st.markdown(f"""
-        <div class="analysis-card">
-            <div class="muted">İKİNCİ YARI GOL BEKLENTİSİ</div>
-            <div class="result">{second_half}</div>
-        </div>
-        """, unsafe_allow_html=True)
+        if len(stats) < 2:
+            st.info("Maç analiz verisi henüz mevcut değil.")
+            return
 
-    st.markdown(f"""
-    <div class="analysis-card">
-        <div class="muted">{home} GOL TEHDİDİ</div>
-        <div class="result">{home_expectation}</div>
-    </div>
-    <div class="analysis-card">
-        <div class="muted">{away} GOL TEHDİDİ</div>
-        <div class="result">{away_expectation}</div>
-    </div>
-    <div class="analysis-card">
-        <div class="muted">GENEL MAÇ GOL BEKLENTİSİ</div>
-        <div class="result">{total_expectation}</div>
-        <p class="muted">Bu değerlendirme istatistiklerden türetilir; gerçek xG veya kesin gol olasılığı değildir.</p>
-    </div>
-    """, unsafe_allow_html=True)
+        hp, ht = calculate_team(stats[0]["statistics"])
+        ap, at = calculate_team(stats[1]["statistics"])
 
-    st.caption(
-        "Son güncelleme: "
-        + datetime.now().strftime("%H:%M:%S")
-        + " | Otomatik yenileme: 60 saniye"
-    )
+        st.markdown("### Takım analizi")
 
+        c1, c2 = st.columns(2)
 
-selected_match_dashboard(st.session_state.selected_fixture_id)
+        with c1:
+            st.markdown(f"""
+            <div class="panel">
+                <div class="muted">BASKI DURUMU</div>
+                <div class="result">{compare(hp, ap, home, away, "Baskı")}</div>
+            </div>
+            """, unsafe_allow_html=True)
+
+        with c2:
+            st.markdown(f"""
+            <div class="panel">
+                <div class="muted">GOL TEHDİDİ</div>
+                <div class="result">{compare(ht, at, home, away, "Tehdit")}</div>
+            </div>
+            """, unsafe_allow_html=True)
+
+        st.markdown("### Gol beklentisi")
+
+        c3, c4, c5 = st.columns(3)
+
+        with c3:
+            st.markdown(f"""
+            <div class="panel">
+                <div class="muted">İLK YARI</div>
+                <div class="result">{first_half_estimate(ht, at, minute, hg + ag)}</div>
+            </div>
+            """, unsafe_allow_html=True)
+
+        with c4:
+            st.markdown(f"""
+            <div class="panel">
+                <div class="muted">İKİNCİ YARI</div>
+                <div class="result">{second_half_estimate(ht, at, minute)}</div>
+            </div>
+            """, unsafe_allow_html=True)
+
+        with c5:
+            st.markdown(f"""
+            <div class="panel">
+                <div class="muted">GENEL MAÇ</div>
+                <div class="result">{goal_level(ht + at)}</div>
+            </div>
+            """, unsafe_allow_html=True)
+
+        c6, c7 = st.columns(2)
+
+        with c6:
+            st.markdown(f"""
+            <div class="panel">
+                <div class="muted">{home} GOL TEHDİDİ</div>
+                <div class="result">{goal_level(ht)}</div>
+            </div>
+            """, unsafe_allow_html=True)
+
+        with c7:
+            st.markdown(f"""
+            <div class="panel">
+                <div class="muted">{away} GOL TEHDİDİ</div>
+                <div class="result">{goal_level(at)}</div>
+            </div>
+            """, unsafe_allow_html=True)
+
+        st.caption(
+            "Son güncelleme: "
+            + datetime.now().strftime("%H:%M:%S")
+            + " | 60 saniyede otomatik yenileme"
+        )
+
+match_analysis(st.session_state.selected_fixture_id)
