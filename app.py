@@ -8,7 +8,7 @@ from datetime import datetime
 # =====================================================
 
 st.set_page_config(
-    page_title="MATCH IQ — 1 Gol İhtimali",
+    page_title="MATCH IQ — En Yüksek 4 Gol İhtimali",
     page_icon="⚽",
     layout="wide",
     initial_sidebar_state="expanded"
@@ -109,6 +109,7 @@ div[data-testid="stButton"] button {
     background: #1d456c;
     color: white;
     border: 1px solid #4d83b6;
+    font-weight: 700;
 }
 
 .sidebar-info {
@@ -118,6 +119,19 @@ div[data-testid="stButton"] button {
     padding: 14px;
     color: #dceaff;
     font-size: 13px;
+}
+
+.rank-badge {
+    display: inline-block;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 1px;
+    background: rgba(57, 214, 196, 0.14);
+    color: #39d6c4;
+    border: 1px solid rgba(57, 214, 196, 0.35);
+    margin-bottom: 8px;
 }
 
 .prob-bar-bg {
@@ -170,6 +184,7 @@ except Exception:
 
 BASE_URL = "https://v3.football.api-sports.io"
 HEADERS = {"x-apisports-key": API_KEY}
+MAX_SCAN_MATCHES = 15
 
 
 def api_request(endpoint, params=None):
@@ -242,10 +257,6 @@ def _sigmoid(x):
 
 
 def compute_team_goal_rate(stats, minute):
-    """
-    İç motor: Ham istatistikleri okuyup dakika başına beklenen gol yoğunluğunu (lambda/dk) üretir.
-    Bu değerler arayüzde ham istatistik olarak gösterilmez; yalnızca olasılığa dönüştürülür.
-    """
     shots = _number(_get_stat(stats, "Total Shots"))
     target = _number(_get_stat(stats, "Shots on Goal"))
     inside = _number(_get_stat(stats, "Shots insidebox"))
@@ -254,7 +265,6 @@ def compute_team_goal_rate(stats, minute):
 
     eff_min = max(1.0, float(minute))
 
-    # Dakika normalize edilmiş hücum yoğunluğu skoru
     attack_index = (
         (target * 4.2)
         + (inside * 2.6)
@@ -263,16 +273,11 @@ def compute_team_goal_rate(stats, minute):
         + (max(0.0, possession - 50.0) * 0.08)
     ) / eff_min
 
-    # Dakika başına ortalama gol yoğunluğu (yaklaşık 0.005 - 0.045 aralığı)
     rate_per_min = 0.008 + (_sigmoid((attack_index - 1.4) * 1.6) * 0.032)
     return rate_per_min
 
 
 def prob_at_least_one_goal(lambda_rate, horizon_minutes):
-    """
-    Poisson dağılımı ile verilen zaman diliminde (horizon_minutes) en az 1 gol olma ihtimali (%).
-    P(N >= 1) = 1 - exp(-lambda * t)
-    """
     if horizon_minutes <= 0:
         return 0.0
     lam = max(0.0, lambda_rate * horizon_minutes)
@@ -306,6 +311,87 @@ def render_bar(pct, variant="teal"):
     )
 
 
+def build_match_analysis(match, stats):
+    teams = match["teams"]
+    goals = match["goals"]
+
+    home = teams["home"]["name"]
+    away = teams["away"]["name"]
+    home_id = teams["home"]["id"]
+    away_id = teams["away"]["id"]
+
+    hg = goals["home"] if goals["home"] is not None else 0
+    ag = goals["away"] if goals["away"] is not None else 0
+
+    elapsed = match["fixture"]["status"].get("elapsed")
+    minute = elapsed if elapsed is not None else 0
+    status_short = str(match["fixture"]["status"].get("short", ""))
+
+    if len(stats) < 2:
+        return None
+
+    stats_map = {
+        item.get("team", {}).get("id"): item.get("statistics", [])
+        for item in stats
+    }
+
+    home_stats = stats_map.get(home_id, [])
+    away_stats = stats_map.get(away_id, [])
+
+    if not home_stats or not away_stats:
+        return None
+
+    home_rate = compute_team_goal_rate(home_stats, minute)
+    away_rate = compute_team_goal_rate(away_stats, minute)
+    combined_rate = home_rate + away_rate
+
+    rem_match = max(0, 90 - minute)
+    rem_half = max(0, 45 - minute) if minute < 45 else 0
+
+    p_next_10 = prob_at_least_one_goal(combined_rate, min(10, rem_match))
+    p_rest_match = prob_at_least_one_goal(combined_rate, rem_match)
+    p_rest_half = prob_at_least_one_goal(combined_rate, rem_half) if minute < 45 else 0.0
+    p_home_1goal = prob_at_least_one_goal(home_rate, rem_match)
+    p_away_1goal = prob_at_least_one_goal(away_rate, rem_match)
+
+    # Sıralama skoru: maç sonuna kadar + önümüzdeki 10 dk 1 gol ihtimali ağırlıklı
+    rank_score = (p_rest_match * 0.65) + (p_next_10 * 0.35)
+
+    return {
+        "fixture_id": match["fixture"]["id"],
+        "league": match.get("league", {}).get("name", ""),
+        "home": home,
+        "away": away,
+        "hg": hg,
+        "ag": ag,
+        "elapsed": elapsed,
+        "minute": minute,
+        "status_short": status_short,
+        "rem_match": rem_match,
+        "p_next_10": p_next_10,
+        "p_rest_match": p_rest_match,
+        "p_rest_half": p_rest_half,
+        "p_home_1goal": p_home_1goal,
+        "p_away_1goal": p_away_1goal,
+        "rank_score": round(rank_score, 2),
+    }
+
+
+@st.cache_data(ttl=60, show_spinner=False)
+def get_top_4_goal_matches(live_ids_tuple):
+    results = []
+    for fid in live_ids_tuple[:MAX_SCAN_MATCHES]:
+        m_list = get_fixture(fid)
+        s_list = get_fixture_stats(fid)
+        if m_list and s_list:
+            analyzed = build_match_analysis(m_list[0], s_list)
+            if analyzed and analyzed["rem_match"] > 0:
+                results.append(analyzed)
+
+    results.sort(key=lambda x: x["rank_score"], reverse=True)
+    return results[:4]
+
+
 # =====================================================
 # SOL MENÜ
 # =====================================================
@@ -315,7 +401,7 @@ st.sidebar.markdown(
     unsafe_allow_html=True
 )
 
-st.sidebar.caption("1 GOL OLMA İHTİMALİ MOTORU")
+st.sidebar.caption("EN YÜKSEK 4 GOL İHTİMALİ")
 st.sidebar.markdown("---")
 
 live_matches = get_live_matches()
@@ -330,13 +416,14 @@ match_map = {
     for match in live_matches
 }
 
-available_ids = list(match_map.keys())
+available_ids = tuple(match_map.keys())
+top_4_matches = get_top_4_goal_matches(available_ids)
 
 if "selected_fixture_id" not in st.session_state:
-    st.session_state.selected_fixture_id = available_ids[0]
-
-if st.session_state.selected_fixture_id not in match_map:
-    st.session_state.selected_fixture_id = available_ids[0]
+    if top_4_matches:
+        st.session_state.selected_fixture_id = top_4_matches[0]["fixture_id"]
+    else:
+        st.session_state.selected_fixture_id = available_ids[0]
 
 
 def match_label(match_id):
@@ -351,19 +438,18 @@ st.sidebar.markdown("### 🟢 CANLI MAÇLAR")
 st.sidebar.markdown(
     f"""
     <div class="sidebar-info">
-        🟢 Şu anda <b>{len(live_matches)}</b> canlı maç listeleniyor.<br>
-        Ham istatistikler gizli; yalnızca <b>1 gol olma ihtimali</b> hesaplanır.
+        🟢 Toplam <b>{len(live_matches)}</b> canlı maç var.<br>
+        Ekranda <b>1 gol olma ihtimali en yüksek 4 maç</b> gösterilir.
     </div>
     """,
     unsafe_allow_html=True
 )
 
 selected_id = st.sidebar.selectbox(
-    "Analiz edilecek maçı seç",
-    options=available_ids,
-    index=available_ids.index(
-        st.session_state.selected_fixture_id
-    ),
+    "Detayını görmek istediğin maçı seç",
+    options=list(available_ids),
+    index=list(available_ids).index(st.session_state.selected_fixture_id)
+    if st.session_state.selected_fixture_id in available_ids else 0,
     format_func=match_label,
     key="match_selector"
 )
@@ -371,183 +457,116 @@ selected_id = st.sidebar.selectbox(
 st.session_state.selected_fixture_id = selected_id
 
 st.sidebar.markdown("---")
-st.sidebar.info(
-    "Seçtiğin maç otomatik analiz edilir. "
-    "Maç seçimin korunur."
-)
+st.sidebar.info("Öne çıkan en yüksek ihtimalli 4 maç otomatik sıralanır.")
 
 
 # =====================================================
-# ANA EKRAN
-# =====================================================
-
-st.markdown(
-    '<div class="brand">MATCH <span>IQ</span></div>',
-    unsafe_allow_html=True
-)
-
-st.markdown(
-    '<div class="subtitle">LIVE GOAL PROBABILITY ENGINE • SADECE 1 GOL İHTİMALİ</div>',
-    unsafe_allow_html=True
-)
-
-
-# =====================================================
-# ANALİZ PANELİ
+# ANA EKRAN & 60 SN CANLI PANEL
 # =====================================================
 
 @st.fragment(run_every=60)
-def match_dashboard(fixture_id):
-
-    match_data = get_fixture(fixture_id)
-
-    if not match_data:
-        st.warning("Maç bilgisi alınamadı.")
-        return
-
-    match = match_data[0]
-    teams = match["teams"]
-    goals = match["goals"]
-
-    home = teams["home"]["name"]
-    away = teams["away"]["name"]
-
-    hg = goals["home"] if goals["home"] is not None else 0
-    ag = goals["away"] if goals["away"] is not None else 0
-
-    elapsed = match["fixture"]["status"].get("elapsed")
-    minute = elapsed if elapsed is not None else 0
-
-    stats = get_fixture_stats(fixture_id)
-
-    # SKOR
-    st.markdown('<div class="section-heading">🏟️ CANLI SKOR</div>', unsafe_allow_html=True)
-
-    score_col1, score_col2, score_col3 = st.columns([1, 1, 1])
-
-    with score_col1:
-        st.container(border=True).metric("EV SAHİBİ", home)
-
-    with score_col2:
-        st.container(border=True).metric("SKOR", f"{hg} - {ag}")
-
-    with score_col3:
-        st.container(border=True).metric("DEPLASMAN", away)
-
-    if elapsed is not None:
-        st.caption(f"⏱️ Maç dakikası: {elapsed}'")
-    else:
-        st.caption("Maç durumu: " + str(match["fixture"]["status"]["short"]))
-
-    # VERİ KONTROLÜ
-    if len(stats) < 2:
-        st.info("Bu maç için henüz yeterli model verisi bulunmuyor.")
-        return
-
-    home_id = teams["home"]["id"]
-    away_id = teams["away"]["id"]
-
-    stats_map = {
-        item.get("team", {}).get("id"): item.get("statistics", [])
-        for item in stats
-    }
-
-    home_stats = stats_map.get(home_id, [])
-    away_stats = stats_map.get(away_id, [])
-
-    if not home_stats or not away_stats:
-        st.info("Takım model verileri henüz hazır değil.")
-        return
-
-    # 1 GOL İHTİMALİ HESAPLAMALARI
-    home_rate = compute_team_goal_rate(home_stats, minute)
-    away_rate = compute_team_goal_rate(away_stats, minute)
-    combined_rate = home_rate + away_rate
-
-    rem_match = max(0, 90 - minute)
-    rem_half = max(0, 45 - minute) if minute < 45 else 0
-
-    p_next_10 = prob_at_least_one_goal(combined_rate, min(10, rem_match))
-    p_rest_match = prob_at_least_one_goal(combined_rate, rem_match)
-    p_rest_half = prob_at_least_one_goal(combined_rate, rem_half) if minute < 45 else 0.0
-
-    p_home_1goal = prob_at_least_one_goal(home_rate, rem_match)
-    p_away_1goal = prob_at_least_one_goal(away_rate, rem_match)
-
-    # ANA 1 GOL OLMA İHTİMALİ
+def top_4_dashboard(ids_tuple, current_selected_id):
     st.markdown(
-        '<div class="section-heading">⚽ 1 GOL OLMA İHTİMALİ</div>',
+        '<div class="brand">MATCH <span>IQ</span></div>',
+        unsafe_allow_html=True
+    )
+    st.markdown(
+        '<div class="subtitle">TOP 4 LIVE GOAL PROBABILITY • EN YÜKSEK 1 GOL İHTİMALİ OLAN 4 MAÇ</div>',
         unsafe_allow_html=True
     )
 
-    c1, c2, c3 = st.columns(3)
+    top4 = get_top_4_goal_matches(ids_tuple)
 
-    with c1:
+    st.markdown(
+        '<div class="section-heading">🔥 EN ÇOK 1 GOL OLMA İHTİMALİ OLAN 4 CANLI MAÇ</div>',
+        unsafe_allow_html=True
+    )
+
+    if not top4:
+        st.info("Şu anda olasılık hesaplaması için yeterli canlı maç verisi bulunmuyor.")
+        return
+
+    cols = st.columns(4)
+
+    for idx, item in enumerate(top4):
+        with cols[idx]:
+            with st.container(border=True):
+                st.markdown(f'<div class="rank-badge">#{idx + 1} • {item["elapsed"] or 0}\'</div>', unsafe_allow_html=True)
+                st.markdown(f"### {item['home']} - {item['away']}")
+                st.caption(f"Skor: **{item['hg']} - {item['ag']}** • {item['league']}")
+
+                st.metric("MAÇ SONU 1 GOL", f"%{item['p_rest_match']}")
+                st.metric("ÖNÜMÜZDEKİ 10 DK", f"%{item['p_next_10']}")
+                render_bar(item["p_rest_match"], "teal" if idx % 2 == 0 else "purple")
+
+                if st.button("Detayları Aç", key=f"open_{item['fixture_id']}", use_container_width=True):
+                    st.session_state.selected_fixture_id = item["fixture_id"]
+                    st.rerun(scope="fragment")
+
+    # Seçili maçın detaylı 1 gol ihtimali görünümü
+    detail = next((m for m in top4 if m["fixture_id"] == current_selected_id), top4[0])
+
+    st.markdown(
+        f'<div class="section-heading">🎯 SEÇİLİ MAÇ 1 GOL İHTİMALİ: {detail["home"]} vs {detail["away"]}</div>',
+        unsafe_allow_html=True
+    )
+
+    d1, d2, d3 = st.columns(3)
+
+    with d1:
         with st.container(border=True):
             st.markdown("### ⚡ ÖNÜMÜZDEKİ 10 DK")
-            st.metric("1 GOL İHTİMALİ", f"%{p_next_10}" if rem_match > 0 else "MAÇ BİTTİ")
-            st.caption(prob_band(p_next_10) if rem_match > 0 else "Süre tamamlandı")
-            render_bar(p_next_10 if rem_match > 0 else 0, "teal")
+            st.metric("1 GOL İHTİMALİ", f"%{detail['p_next_10']}")
+            st.caption(prob_band(detail["p_next_10"]))
+            render_bar(detail["p_next_10"], "teal")
 
-    with c2:
+    with d2:
         with st.container(border=True):
             st.markdown("### 🕒 MAÇ SONUNA KADAR")
-            st.metric("1 GOL İHTİMALİ", f"%{p_rest_match}" if rem_match > 0 else "MAÇ BİTTİ")
-            st.caption(prob_band(p_rest_match) if rem_match > 0 else "Süre tamamlandı")
-            render_bar(p_rest_match if rem_match > 0 else 0, "purple")
+            st.metric("1 GOL İHTİMALİ", f"%{detail['p_rest_match']}")
+            st.caption(prob_band(detail["p_rest_match"]))
+            render_bar(detail["p_rest_match"], "purple")
 
-    with c3:
+    with d3:
         with st.container(border=True):
-            if minute < 45:
+            if detail["minute"] < 45:
                 st.markdown("### 🌓 İLK YARI SONUNA KADAR")
-                st.metric("1 GOL İHTİMALİ", f"%{p_rest_half}")
-                st.caption(prob_band(p_rest_half))
-                render_bar(p_rest_half, "amber")
+                st.metric("1 GOL İHTİMALİ", f"%{detail['p_rest_half']}")
+                st.caption(prob_band(detail["p_rest_half"]))
+                render_bar(detail["p_rest_half"], "amber")
             else:
                 st.markdown("### 📊 İHTİMAL SEVİYESİ")
-                st.metric("GENEL DURUM", prob_band(p_rest_match))
+                st.metric("GENEL DURUM", prob_band(detail["p_rest_match"]))
                 st.caption("İkinci yarı / maç sonu penceresi")
-                render_bar(p_rest_match, "amber")
+                render_bar(detail["p_rest_match"], "amber")
 
-    # TAKIM BAZLI 1 GOL OLMA İHTİMALİ
-    st.markdown(
-        '<div class="section-heading">🎯 TAKIM BAZLI 1 GOL İHTİMALİ (MAÇ SONUNA KADAR)</div>',
-        unsafe_allow_html=True
-    )
+    t1, t2 = st.columns(2)
 
-    c4, c5 = st.columns(2)
-
-    with c4:
+    with t1:
         with st.container(border=True):
-            st.markdown("### 🏠 EV SAHİBİ")
-            st.subheader(home)
-            st.metric("EN AZ 1 GOL İHTİMALİ", f"%{p_home_1goal}" if rem_match > 0 else "-")
-            st.caption(prob_band(p_home_1goal) if rem_match > 0 else "Maç tamamlandı")
-            render_bar(p_home_1goal if rem_match > 0 else 0, "teal")
+            st.markdown("### 🏠 EV SAHİBİ 1 GOL İHTİMALİ")
+            st.subheader(detail["home"])
+            st.metric("MAÇ SONUNA KADAR", f"%{detail['p_home_1goal']}")
+            render_bar(detail["p_home_1goal"], "teal")
 
-    with c5:
+    with t2:
         with st.container(border=True):
-            st.markdown("### ✈️ DEPLASMAN")
-            st.subheader(away)
-            st.metric("EN AZ 1 GOL İHTİMALİ", f"%{p_away_1goal}" if rem_match > 0 else "-")
-            st.caption(prob_band(p_away_1goal) if rem_match > 0 else "Maç tamamlandı")
-            render_bar(p_away_1goal if rem_match > 0 else 0, "purple")
+            st.markdown("### ✈️ DEPLASMAN 1 GOL İHTİMALİ")
+            st.subheader(detail["away"])
+            st.metric("MAÇ SONUNA KADAR", f"%{detail['p_away_1goal']}")
+            render_bar(detail["p_away_1goal"], "purple")
 
-    # ALT BİLGİ
     st.markdown("---")
-
     st.markdown(
         f"""
         <div class="footer-text">
             MATCH IQ • SON GÜNCELLEME: {datetime.now().strftime("%H:%M:%S")}
             <br><br>
-            Otomatik yenileme: 60 saniye
-            <br>
-            Ham maç istatistikleri arayüzde gösterilmez; olasılık yüzdeleri arka plandaki model çıktısıdır.
+            Otomatik yenileme: 60 saniye • Sadece 1 gol olma ihtimali yüksek ilk 4 canlı maç gösterilir.
         </div>
         """,
         unsafe_allow_html=True
     )
 
 
-match_dashboard(st.session_state.selected_fixture_id)
+top_4_dashboard(available_ids, st.session_state.selected_fixture_id)
