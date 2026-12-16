@@ -1,593 +1,639 @@
 
 import streamlit as st
 import requests
-import math
+import time
+from datetime import datetime
+
+# =====================================================
+# SAYFA AYARLARI
+# =====================================================
 
 st.set_page_config(
     page_title="MATCH IQ",
     page_icon="⚽",
-    layout="wide"
+    layout="wide",
+    initial_sidebar_state="expanded"
 )
 
-API_KEY = st.secrets.get("API_FOOTBALL_KEY", "")
-BASE_URL = "https://v3.football.api-sports.io"
-HEADERS = {"x-apisports-key": API_KEY}
-
-if not API_KEY:
-    st.error("API_FOOTBALL_KEY bulunamadı.")
-    st.stop()
-
-
 # =====================================================
-# SADE TASARIM
+# TASARIM
 # =====================================================
 
 st.markdown("""
 <style>
 .stApp {
-    background: #17191d;
-    color: #e5e7eb;
+    background:
+        radial-gradient(circle at 5% 5%, #173c60 0%, transparent 30%),
+        radial-gradient(circle at 95% 5%, #38245c 0%, transparent 30%),
+        linear-gradient(135deg,#0b1220,#111c31 55%,#101426);
+    color: #ffffff;
+}
+
+.block-container {
+    max-width: 1800px;
+    padding: 2rem 2.5rem;
 }
 
 header[data-testid="stHeader"] {
     background: transparent;
 }
 
-.block-container {
-    max-width: 1450px !important;
-    padding: 1rem 1.3rem 1rem 1.3rem !important;
+section[data-testid="stSidebar"] {
+    background: linear-gradient(180deg,#14243c,#171a32);
+    border-right: 1px solid #334b70;
 }
 
-h1 {
-    color: #eeeeee !important;
-    font-size: 22px !important;
-    font-weight: 650 !important;
+h1,h2,h3,p,label {
+    color: #f4f7ff !important;
 }
 
-h2, h3 {
-    color: #eeeeee !important;
-    font-size: 15px !important;
+.brand {
+    font-size: 36px;
+    font-weight: 950;
+    letter-spacing: 2px;
 }
 
-p {
-    color: #c4c7ce;
+.brand span {
+    color: #39d6c4;
 }
 
-[data-testid="stCaptionContainer"] {
-    color: #9298a3 !important;
-    font-size: 11px !important;
+.subtitle {
+    color: #8fa8ca;
+    font-size: 13px;
+    letter-spacing: 2px;
 }
 
-[data-testid="stMetric"] {
-    background: #202329;
-    border: 1px solid #30343c;
-    border-radius: 7px;
-    padding: 8px 11px;
+.section-heading {
+    font-size: 21px;
+    font-weight: 850;
+    margin: 25px 0 12px;
+    color: #e7efff;
 }
 
-[data-testid="stMetricLabel"] {
-    color: #9ca3af !important;
-    font-size: 11px !important;
+div[data-testid="stVerticalBlockBorderWrapper"] {
+    background: linear-gradient(145deg,#1a2b45,#17243b);
+    border: 1px solid #344d70;
+    border-radius: 18px;
+    box-shadow: 0 8px 25px #0003;
 }
 
-[data-testid="stMetricValue"] {
-    color: #eeeeee !important;
-    font-size: 20px !important;
+div[data-testid="stMetric"] {
+    padding: 8px 4px;
 }
 
-[data-testid="stVerticalBlockBorderWrapper"] {
-    background: #202329;
-    border: 1px solid #30343c;
-    border-radius: 9px;
-    padding: 10px 12px !important;
+div[data-testid="stMetricLabel"] {
+    color: #a9bfdc !important;
+    font-weight: 800;
 }
 
-[data-testid="stVerticalBlockBorderWrapper"] [data-testid="stVerticalBlock"] {
-    gap: 0.35rem !important;
+div[data-testid="stMetricValue"] {
+    color: #ffffff !important;
+    font-weight: 900;
 }
 
-[data-testid="column"] {
-    padding-left: 5px !important;
-    padding-right: 5px !important;
+div[data-testid="stSelectbox"] > div > div {
+    background: #233b5c;
+    border-color: #47688f;
+    color: white;
 }
 
-.stProgress > div {
-    height: 5px !important;
-    background: #343840 !important;
+div[data-testid="stSelectbox"] label {
+    color: #c8dcf7 !important;
+}
+
+div[data-testid="stAlert"] {
+    border-radius: 14px;
+}
+
+div[data-testid="stButton"] button {
     border-radius: 10px;
+    background: #1d456c;
+    color: white;
+    border: 1px solid #4d83b6;
 }
 
-.stProgress > div > div > div {
-    background: #a3aab5 !important;
-    border-radius: 10px;
+.sidebar-info {
+    background: #203956;
+    border: 1px solid #42658b;
+    border-radius: 12px;
+    padding: 14px;
+    color: #dceaff;
+    font-size: 13px;
 }
 
-hr {
-    border-color: #30343c;
-    margin: 10px 0;
+.footer-text {
+    color: #8da6c5;
+    text-align: center;
+    font-size: 12px;
+    padding: 20px 5px;
 }
 
-footer {
-    display: none;
+.timer-display {
+    font-size: 27px;
+    font-weight: 900;
+    color: #39d6c4;
+    text-align: center;
+    letter-spacing: 2px;
+    padding: 5px;
 }
 </style>
 """, unsafe_allow_html=True)
 
 
 # =====================================================
-# API
+# API BAĞLANTISI
 # =====================================================
 
-def api_get(endpoint, params=None):
+try:
+    API_KEY = st.secrets["API_FOOTBALL_KEY"]
+except Exception:
+    st.error("API anahtarı bulunamadı. Streamlit Secrets ayarını kontrol et.")
+    st.stop()
+
+BASE_URL = "https://v3.football.api-sports.io"
+HEADERS = {"x-apisports-key": API_KEY}
+
+
+def api_request(endpoint, params=None):
     try:
         response = requests.get(
             BASE_URL + endpoint,
             headers=HEADERS,
             params=params,
-            timeout=15
+            timeout=20
         )
+        response.raise_for_status()
+        data = response.json()
 
-        if response.status_code == 200:
-            return response.json().get("response", [])
+        if data.get("errors"):
+            return []
 
+        return data.get("response", [])
+
+    except requests.exceptions.RequestException:
         return []
 
-    except requests.RequestException:
-        return []
 
+# =====================================================
+# ÖNBELLEK
+# =====================================================
 
-@st.cache_data(ttl=60)
+@st.cache_data(ttl=180, show_spinner=False)
 def get_live_matches():
-    return api_get("/fixtures", {"live": "all"})
+    return api_request("/fixtures", {"live": "all"})
 
 
-@st.cache_data(ttl=180)
-def get_match_stats(fixture_id):
-    return api_get(
+@st.cache_data(ttl=60, show_spinner=False)
+def get_fixture(fixture_id):
+    return api_request("/fixtures", {"id": fixture_id})
+
+
+@st.cache_data(ttl=60, show_spinner=False)
+def get_fixture_stats(fixture_id):
+    return api_request(
         "/fixtures/statistics",
         {"fixture": fixture_id}
     )
 
 
 # =====================================================
-# MAÇ BİLGİLERİ
+# SANİYELİ MAÇ SAYACI
 # =====================================================
 
-def get_info(match):
-    fixture = match.get("fixture", {})
-    teams = match.get("teams", {})
-    goals = match.get("goals", {})
-    league = match.get("league", {})
-    status = fixture.get("status", {})
+def get_match_clock(fixture_id, elapsed, status):
+    """
+    API'den gelen dakika temel alınır.
+    Sayaç yerel olarak saniyede bir ilerler.
+    API verisi değişince sayaç yeniden eşitlenir.
+    """
 
-    return {
-        "id": fixture.get("id"),
-        "home": teams.get("home", {}).get("name", "Ev Sahibi"),
-        "away": teams.get("away", {}).get("name", "Deplasman"),
-        "hg": goals.get("home") or 0,
-        "ag": goals.get("away") or 0,
-        "minute": status.get("elapsed") or 0,
-        "status": status.get("short", ""),
-        "league": league.get("name", "")
-    }
+    timer_key = f"match_timer_{fixture_id}"
+
+    running_statuses = ["1H", "2H", "ET", "LIVE"]
+
+    if elapsed is None:
+        return "--:--"
+
+    try:
+        elapsed = int(elapsed)
+    except (ValueError, TypeError):
+        return "--:--"
+
+    now = time.time()
+
+    timer = st.session_state.get(timer_key)
+
+    # İlk sayaç oluşturma
+    if timer is None:
+        timer = {
+            "api_elapsed": elapsed,
+            "base_seconds": elapsed * 60,
+            "started_at": now,
+            "status": status
+        }
+
+    # API'den yeni dakika geldiyse senkronize et
+    elif (
+        timer["api_elapsed"] != elapsed
+        or timer["status"] != status
+    ):
+        timer = {
+            "api_elapsed": elapsed,
+            "base_seconds": elapsed * 60,
+            "started_at": now,
+            "status": status
+        }
+
+    # Maç devam ediyorsa saniyeleri ilerlet
+    if status in running_statuses:
+        passed_seconds = int(now - timer["started_at"])
+        total_seconds = timer["base_seconds"] + passed_seconds
+    else:
+        # Devre arası veya maç durmuşsa sayaç sabit kalır
+        total_seconds = timer["base_seconds"]
+
+    st.session_state[timer_key] = timer
+
+    minutes = total_seconds // 60
+    seconds = total_seconds % 60
+
+    return f"{minutes:02d}:{seconds:02d}"
+
+
+# =====================================================
+# ANALİZ HESAPLAMALARI
+# =====================================================
+
+def get_stat(stats, name):
+    for item in stats:
+        if item.get("type") == name:
+            return item.get("value")
+    return None
 
 
 def number(value):
     if value is None:
         return 0
 
+    if isinstance(value, str):
+        value = value.replace("%", "")
+
     try:
-        return float(
-            str(value).replace("%", "").replace(",", ".")
-        )
+        return float(value)
     except (ValueError, TypeError):
         return 0
 
 
-def get_stat(stats, names):
-    wanted = [name.lower() for name in names]
+def calculate_team(stats):
+    shots = number(get_stat(stats, "Total Shots"))
+    target = number(get_stat(stats, "Shots on Goal"))
+    corners = number(get_stat(stats, "Corner Kicks"))
+    possession = number(get_stat(stats, "Ball Possession"))
+    inside = number(get_stat(stats, "Shots insidebox"))
 
-    for item in stats:
-        if str(item.get("type", "")).lower() in wanted:
-            return item.get("value")
+    pressure = (
+        shots * 2
+        + target * 4
+        + corners * 2
+        + possession * 0.15
+        + inside
+    )
 
-    return None
+    threat = (
+        target * 5
+        + inside * 3
+        + shots * 1.5
+        + corners
+    )
+
+    return pressure, threat
+
+
+def comparison(a, b, home, away):
+    total = a + b
+
+    if total == 0:
+        return "Yeterli veri yok"
+
+    if abs(a - b) / total < 0.10:
+        return "İki takım dengede"
+
+    return f"{home if a > b else away} daha baskılı"
+
+
+def threat_comparison(a, b, home, away):
+    total = a + b
+
+    if total == 0:
+        return "Henüz yeterli veri yok"
+
+    if abs(a - b) / total < 0.10:
+        return "Gol tehdidi dengeli"
+
+    return f"{home if a > b else away} daha tehlikeli"
+
+
+def goal_level(value):
+    if value < 15:
+        return "DÜŞÜK"
+    elif value < 30:
+        return "ORTA"
+    return "YÜKSEK"
+
+
+def first_half_level(ht, at, minute, goals):
+    if minute >= 45:
+        return "İLK YARI TAMAMLANDI"
+
+    remaining = max(0, 45 - minute)
+    value = (ht + at) * remaining / 45
+
+    if goals > 0:
+        value += 5
+
+    return goal_level(value)
+
+
+def second_half_level(ht, at, minute):
+    if minute >= 90:
+        return "MAÇ TAMAMLANDI"
+
+    remaining = max(0, 90 - minute)
+    value = (ht + at) * remaining / 90
+
+    return goal_level(value)
 
 
 # =====================================================
-# TAKIM İSTATİSTİKLERİ
+# SOL MENÜ
 # =====================================================
 
-def get_team_stats(match, stats):
-    home_id = match.get("teams", {}).get("home", {}).get("id")
-    away_id = match.get("teams", {}).get("away", {}).get("id")
+st.sidebar.markdown(
+    '<div class="brand">MATCH <span>IQ</span></div>',
+    unsafe_allow_html=True
+)
 
-    home_stats = []
-    away_stats = []
+st.sidebar.caption("LIVE FOOTBALL INTELLIGENCE")
+st.sidebar.markdown("---")
 
-    for item in stats:
-        team_id = item.get("team", {}).get("id")
+live_matches = get_live_matches()
 
-        if team_id == home_id:
-            home_stats = item.get("statistics", [])
+if not live_matches:
+    st.title("⚽ MATCH IQ")
+    st.warning("Şu anda canlı maç bulunamadı veya API verisi alınamadı.")
+    st.stop()
 
-        elif team_id == away_id:
-            away_stats = item.get("statistics", [])
+match_map = {
+    match["fixture"]["id"]: match
+    for match in live_matches
+}
 
-    return home_stats, away_stats
+available_ids = list(match_map.keys())
+
+if "selected_fixture_id" not in st.session_state:
+    st.session_state.selected_fixture_id = available_ids[0]
+
+if st.session_state.selected_fixture_id not in match_map:
+    st.session_state.selected_fixture_id = available_ids[0]
 
 
-def read_team_data(stats):
-    possession = number(
-        get_stat(stats, ["Ball Possession"])
+def match_label(match_id):
+    match = match_map[match_id]
+    home = match["teams"]["home"]["name"]
+    away = match["teams"]["away"]["name"]
+    return f"{home} - {away}"
+
+
+st.sidebar.markdown("### 🟢 CANLI MAÇLAR")
+
+st.sidebar.markdown(
+    f"""
+    <div class="sidebar-info">
+        🟢 Şu anda <b>{len(live_matches)}</b> canlı maç listeleniyor.
+    </div>
+    """,
+    unsafe_allow_html=True
+)
+
+selected_id = st.sidebar.selectbox(
+    "Analiz edilecek maçı seç",
+    options=available_ids,
+    index=available_ids.index(
+        st.session_state.selected_fixture_id
+    ),
+    format_func=match_label,
+    key="match_selector"
+)
+
+st.session_state.selected_fixture_id = selected_id
+
+st.sidebar.markdown("---")
+st.sidebar.info(
+    "Seçtiğin maç otomatik analiz edilir. "
+    "Maç seçimin korunur."
+)
+
+
+# =====================================================
+# ANA EKRAN
+# =====================================================
+
+st.markdown(
+    '<div class="brand">MATCH <span>IQ</span></div>',
+    unsafe_allow_html=True
+)
+
+st.markdown(
+    '<div class="subtitle">LIVE MATCH CENTER • FOOTBALL ANALYTICS</div>',
+    unsafe_allow_html=True
+)
+
+
+# =====================================================
+# ANALİZ PANELİ
+# =====================================================
+
+@st.fragment(run_every=1)
+def match_dashboard(fixture_id):
+
+    match_data = get_fixture(fixture_id)
+
+    if not match_data:
+        st.warning("Maç bilgisi alınamadı.")
+        return
+
+    match = match_data[0]
+
+    teams = match["teams"]
+    goals = match["goals"]
+
+    home = teams["home"]["name"]
+    away = teams["away"]["name"]
+
+    hg = goals["home"] if goals["home"] is not None else 0
+    ag = goals["away"] if goals["away"] is not None else 0
+
+    fixture_info = match["fixture"]
+    match_status = fixture_info["status"].get("short", "")
+    elapsed = fixture_info["status"].get("elapsed")
+    minute = elapsed if elapsed is not None else 0
+
+    # SANİYELİ SAAT
+    match_clock = get_match_clock(
+        fixture_id,
+        elapsed,
+        match_status
     )
 
-    passes = number(
-        get_stat(stats, ["Total Passes"])
+    stats = get_fixture_stats(fixture_id)
+
+    # SKOR
+
+    st.markdown(
+        '<div class="section-heading">🏟️ CANLI SKOR</div>',
+        unsafe_allow_html=True
     )
 
-    accurate = number(
-        get_stat(stats, ["Passes Accurate"])
-    )
+    score_col1, score_col2, score_col3 = st.columns([1, 1, 1])
 
-    accuracy = number(
-        get_stat(stats, ["Passes %"])
-    )
+    with score_col1:
+        with st.container(border=True):
+            st.metric("EV SAHİBİ", home)
 
-    if accuracy == 0 and passes > 0:
-        accuracy = accurate / passes * 100
+    with score_col2:
+        with st.container(border=True):
+            st.metric("SKOR", f"{hg} - {ag}")
+            st.markdown(
+                f'<div class="timer-display">⏱️ {match_clock}</div>',
+                unsafe_allow_html=True
+            )
 
-    return {
-        "possession": possession,
-        "passes": passes,
-        "accurate": accurate,
-        "accuracy": accuracy
+    with score_col3:
+        with st.container(border=True):
+            st.metric("DEPLASMAN", away)
+
+    if match_status in ["HT", "BT"]:
+        st.caption("⏸️ Devre arası")
+    elif match_status in ["FT", "AET", "PEN"]:
+        st.caption("🏁 Maç sona erdi")
+    elif match_status in ["1H", "2H", "ET", "LIVE"]:
+        st.caption("🟢 Maç devam ediyor")
+    else:
+        st.caption(f"Maç durumu: {match_status}")
+
+    # İSTATİSTİKLER
+
+    if len(stats) < 2:
+        st.info("Bu maç için henüz yeterli analiz verisi bulunmuyor.")
+        return
+
+    home_id = teams["home"]["id"]
+    away_id = teams["away"]["id"]
+
+    stats_map = {
+        item.get("team", {}).get("id"): item.get("statistics", [])
+        for item in stats
     }
 
+    home_stats = stats_map.get(home_id, [])
+    away_stats = stats_map.get(away_id, [])
 
-# =====================================================
-# TEMPO
-# =====================================================
+    if not home_stats or not away_stats:
+        st.info("Takım istatistikleri henüz hazır değil.")
+        return
 
-def calculate_tempo(home_data, away_data, minute):
-    if minute < 10:
-        return None
+    hp, ht = calculate_team(home_stats)
+    ap, at = calculate_team(away_stats)
 
-    total_passes = (
-        home_data["passes"] + away_data["passes"]
+    # BASKI VE TEHDİT
+
+    st.markdown(
+        '<div class="section-heading">📊 CANLI MAÇ ANALİZİ</div>',
+        unsafe_allow_html=True
     )
 
-    total_accurate = (
-        home_data["accurate"] + away_data["accurate"]
-    )
+    col1, col2 = st.columns(2)
 
-    possession = (
-        home_data["possession"] + away_data["possession"]
-    )
-
-    if total_passes <= 0:
-        return None
-
-    passes_per_minute = total_passes / minute
-    accurate_per_minute = total_accurate / minute
-
-    pass_score = min(100, passes_per_minute / 22 * 100)
-    accurate_score = min(100, accurate_per_minute / 19 * 100)
-    possession_score = min(100, possession)
-
-    tempo = (
-        pass_score * 0.55
-        + accurate_score * 0.30
-        + possession_score * 0.15
-    )
-
-    return {"score": tempo}
-
-
-# =====================================================
-# BASKI
-# =====================================================
-
-def pressure_score(data, minute):
-    if minute <= 0:
-        return None
-
-    if not any(data.values()):
-        return None
-
-    pass_activity = min(
-        100,
-        data["passes"] / minute / 15 * 100
-    )
-
-    return (
-        data["possession"] * 0.45
-        + pass_activity * 0.35
-        + data["accuracy"] * 0.20
-    )
-
-
-def calculate_pressure(home_data, away_data, info):
-    hp = pressure_score(home_data, info["minute"])
-    ap = pressure_score(away_data, info["minute"])
-
-    if hp is None or ap is None or hp + ap <= 0:
-        return "Veri yetersiz", 50, 50
-
-    if hp > ap + 5:
-        name = info["home"]
-    elif ap > hp + 5:
-        name = info["away"]
-    else:
-        name = "Dengeli"
-
-    return name, hp, ap
-
-
-# =====================================================
-# GOL İHTİMALİ
-# =====================================================
-
-def calculate_goals(info, hp, ap):
-    minute = info["minute"]
-
-    duration = 120 if info["status"] in ["ET", "BT"] else 90
-    remaining = max(0, duration - minute)
-
-    if remaining <= 0:
-        return 0, 0, 0, "Dengeli"
-
-    expected = remaining / duration * 1.20
-
-    if hp + ap <= 0:
-        home_share = 0.5
-        away_share = 0.5
-    else:
-        home_share = hp / (hp + ap)
-        away_share = ap / (hp + ap)
-
-    if minute >= 55:
-        if info["hg"] < info["ag"]:
-            home_share *= 1.15
-        elif info["ag"] < info["hg"]:
-            away_share *= 1.15
-
-        total_share = home_share + away_share
-        home_share /= total_share
-        away_share /= total_share
-
-    home_expected = expected * home_share
-    away_expected = expected * away_share
-
-    home_prob = (1 - math.exp(-home_expected)) * 100
-    away_prob = (1 - math.exp(-away_expected)) * 100
-    total_prob = (1 - math.exp(-expected)) * 100
-
-    if home_prob > away_prob + 3:
-        scorer = info["home"]
-    elif away_prob > home_prob + 3:
-        scorer = info["away"]
-    else:
-        scorer = "Dengeli"
-
-    return home_prob, away_prob, total_prob, scorer
-
-
-# =====================================================
-# SADE MAÇ KARTI
-# =====================================================
-
-def draw_card(item, index, col):
-
-    total = item["total"]
-
-    if total >= 60:
-        color = "#75bd91"
-    elif total >= 40:
-        color = "#d6b76b"
-    else:
-        color = "#c98282"
-
-    if item["tempo"] >= 70:
-        tempo_label = "Çok yüksek"
-    elif item["tempo"] >= 50:
-        tempo_label = "Yüksek"
-    elif item["tempo"] >= 35:
-        tempo_label = "Orta"
-    else:
-        tempo_label = "Düşük"
-
-    with col:
+    with col1:
         with st.container(border=True):
+            st.markdown("### 🟦 BASKI ANALİZİ")
+            st.subheader(comparison(hp, ap, home, away))
+            st.caption("Takımların oyun baskısı karşılaştırması")
 
-            st.markdown(
-                f"""
-                <div style="display:flex;justify-content:space-between;
-                color:#9298a3;font-size:11px;">
-                    <span>{item['league']}</span>
-                    <span>{item['minute']}'</span>
-                </div>
-                """,
-                unsafe_allow_html=True
-            )
+    with col2:
+        with st.container(border=True):
+            st.markdown("### 🟪 GOL TEHDİDİ")
+            st.subheader(threat_comparison(ht, at, home, away))
+            st.caption("Hücum istatistiklerinden hesaplanan tehdit")
 
-            st.markdown(
-                f"""
-                <div style="text-align:center;margin:5px 0 9px 0;
-                color:#eeeeee;font-size:15px;font-weight:600;">
-                    {item['home']}
-                    <span style="color:#b8bec8;font-size:19px;
-                    margin:0 9px;">
-                        {item['hg']} - {item['ag']}
-                    </span>
-                    {item['away']}
-                </div>
-                """,
-                unsafe_allow_html=True
-            )
+    # GOL BEKLENTİSİ
 
-            st.markdown(
-                f"""
-                <div style="display:flex;justify-content:space-between;
-                color:#b7bdc7;font-size:11px;">
-                    <span>Maç temposu</span>
-                    <b style="color:#e5e7eb;">
-                        {item['tempo']:.0f}/100 · {tempo_label}
-                    </b>
-                </div>
-                """,
-                unsafe_allow_html=True
-            )
-
-            st.progress(int(min(100, item["tempo"])))
-
-            st.markdown(
-                f"""
-                <div style="display:flex;justify-content:space-between;
-                align-items:center;margin-top:5px;">
-                    <span style="font-size:12px;color:#b7bdc7;">
-                        Kalan sürede ek gol ihtimali
-                    </span>
-                    <b style="font-size:19px;color:{color};">
-                        %{total:.0f}
-                    </b>
-                </div>
-                """,
-                unsafe_allow_html=True
-            )
-
-            st.progress(int(total))
-
-            st.markdown(
-                f"""
-                <div style="background:#292d34;border-radius:6px;
-                padding:8px;margin-top:7px;font-size:12px;
-                color:#c8cbd1;">
-                    Baskı kuran: <b style="color:#eeeeee;">
-                    {item['pressure']}</b>
-                    <br>
-                    Gol ihtimali yüksek takım:
-                    <b style="color:#eeeeee;">{item['scorer']}</b>
-                </div>
-                """,
-                unsafe_allow_html=True
-            )
-
-            st.markdown(
-                f"""
-                <div style="display:flex;justify-content:space-between;
-                margin-top:8px;font-size:11px;color:#a5abb5;">
-                    <span>{item['home']}:
-                    <b style="color:#eeeeee;">%{item['home_prob']:.0f}</b>
-                    </span>
-                    <span>{item['away']}:
-                    <b style="color:#eeeeee;">%{item['away_prob']:.0f}</b>
-                    </span>
-                </div>
-                """,
-                unsafe_allow_html=True
-            )
-
-
-# =====================================================
-# CANLI MAÇ ANALİZİ
-# =====================================================
-
-@st.fragment(run_every=60)
-def live_dashboard():
-
-    matches = get_live_matches()
-
-    if not matches:
-        st.info("Şu anda canlı maç bulunamadı.")
-        return
-
-    live_statuses = ["1H", "HT", "2H", "ET", "BT", "LIVE"]
-    candidates = []
-
-    for match in matches:
-
-        info = get_info(match)
-
-        if info["status"] not in live_statuses:
-            continue
-
-        stats = get_match_stats(info["id"])
-
-        home_stats, away_stats = get_team_stats(match, stats)
-
-        home_data = read_team_data(home_stats)
-        away_data = read_team_data(away_stats)
-
-        tempo_data = calculate_tempo(
-            home_data,
-            away_data,
-            info["minute"]
-        )
-
-        if tempo_data is None:
-            continue
-
-        info["tempo"] = tempo_data["score"]
-        info["home_data"] = home_data
-        info["away_data"] = away_data
-
-        candidates.append(info)
-
-    if not candidates:
-        st.info("Tempo analizi için yeterli istatistik bulunamadı.")
-        return
-
-    candidates.sort(
-        key=lambda x: x["tempo"],
-        reverse=True
+    st.markdown(
+        '<div class="section-heading">⚽ GOL BEKLENTİSİ</div>',
+        unsafe_allow_html=True
     )
 
-    selected = candidates[:4]
+    first = first_half_level(ht, at, minute, hg + ag)
+    second = second_half_level(ht, at, minute)
+    total = goal_level(ht + at)
 
-    for item in selected:
+    c1, c2, c3 = st.columns(3)
 
-        pressure, hp, ap = calculate_pressure(
-            item["home_data"],
-            item["away_data"],
-            item
-        )
+    with c1:
+        with st.container(border=True):
+            st.markdown("### 🟠 İLK YARI")
+            st.metric("GOL TEHDİDİ", first)
 
-        home_prob, away_prob, total, scorer = calculate_goals(
-            item,
-            hp,
-            ap
-        )
+    with c2:
+        with st.container(border=True):
+            st.markdown("### 🟢 İKİNCİ YARI")
+            st.metric("GOL TEHDİDİ", second)
 
-        item.update({
-            "pressure": pressure,
-            "home_prob": home_prob,
-            "away_prob": away_prob,
-            "total": total,
-            "scorer": scorer
-        })
+    with c3:
+        with st.container(border=True):
+            st.markdown("### 🟡 GENEL MAÇ")
+            st.metric("GENEL SEVİYE", total)
 
-    st.markdown("# MATCH IQ")
-    st.caption("CANLI MAÇ ANALİZİ  ·  EN YÜKSEK TEMPOLU 4 MAÇ")
+    # TAKIM BAZLI TEHDİT
 
-    a, b, c = st.columns(3)
+    st.markdown(
+        '<div class="section-heading">🎯 TAKIM BAZLI GOL TEHDİDİ</div>',
+        unsafe_allow_html=True
+    )
 
-    a.metric("Canlı maç", len(matches))
-    b.metric("Analiz edilen", len(candidates))
-    c.metric("Gösterilen", len(selected))
+    c4, c5 = st.columns(2)
 
-    st.divider()
+    with c4:
+        with st.container(border=True):
+            st.markdown("### 🏠 EV SAHİBİ")
+            st.subheader(home)
+            st.metric("GOL TEHDİDİ", goal_level(ht))
 
-    left, right = st.columns(2, gap="medium")
+    with c5:
+        with st.container(border=True):
+            st.markdown("### ✈️ DEPLASMAN")
+            st.subheader(away)
+            st.metric("GOL TEHDİDİ", goal_level(at))
 
-    for i, item in enumerate(selected):
-        col = left if i % 2 == 0 else right
-        draw_card(item, i + 1, col)
+    # ALT BİLGİ
 
-    st.caption(
-        "Tahminler pas aktivitesi, topa sahip olma ve maç süresine "
-        "dayalı yaklaşık model sonuçlarıdır. Resmî gol beklentisi değildir."
+    st.markdown("---")
+
+    st.markdown(
+        f"""
+        <div class="footer-text">
+            MATCH IQ • SON GÜNCELLEME: {datetime.now().strftime("%H:%M:%S")}
+            <br><br>
+            Sayaç saniyede bir ilerler.
+            <br>
+            API verileri 60 saniyede bir yenilenir.
+            <br>
+            Analiz seviyeleri istatistik temelli yaklaşık değerlendirmelerdir.
+            Gerçek xG veya kesin gol olasılığı değildir.
+        </div>
+        """,
+        unsafe_allow_html=True
     )
 
 
-live_dashboard()
+match_dashboard(st.session_state.selected_fixture_id)
