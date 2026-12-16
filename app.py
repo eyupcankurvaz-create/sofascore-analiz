@@ -15,7 +15,7 @@ st.set_page_config(
 )
 
 # =====================================================
-# TASARIM
+# RENKLİ TASARIM
 # =====================================================
 
 st.markdown("""
@@ -178,7 +178,7 @@ def api_request(endpoint, params=None):
 
 
 # =====================================================
-# ÖNBELLEK
+# API ÖNBELLEK
 # =====================================================
 
 @st.cache_data(ttl=180, show_spinner=False)
@@ -389,7 +389,7 @@ st.markdown(
     unsafe_allow_html=True
 )
 
-st.caption("CANLI MAÇ ANALİZİ  /  GOL TEHDİDİ  /  BASKI DEĞERLENDİRMESİ")
+st.caption("CANLI MAÇ ANALİZİ / GOL TEHDİDİ / BASKI DEĞERLENDİRMESİ")
 
 
 # =====================================================
@@ -421,7 +421,43 @@ def match_dashboard(fixture_id):
 
     stats = get_fixture_stats(fixture_id)
 
-    # Takım istatistiklerini ID ile eşleştir
+    # =================================================
+    # SADE SKOR KARTI
+    # =================================================
+
+    st.markdown(f"""
+    <div style="
+        background:linear-gradient(110deg,#24518a,#343c79,#245b69);
+        border:1px solid #668bc4;
+        border-radius:18px;
+        padding:18px;
+        text-align:center;
+        margin-bottom:20px;
+        box-shadow:0 10px 30px #0004;
+    ">
+        <div style="
+            color:#a9caff;
+            font-size:12px;
+            font-weight:800;
+            letter-spacing:3px;
+        ">CANLI SKOR</div>
+
+        <div style="
+            color:white;
+            font-size:46px;
+            font-weight:900;
+            margin-top:5px;
+        ">{hg} - {ag}</div>
+    </div>
+    """, unsafe_allow_html=True)
+
+    # =================================================
+    # TAKIM İSTATİSTİKLERİ
+    # =================================================
+
+    if len(stats) < 2:
+        st.info("Bu maç için henüz yeterli analiz verisi bulunmuyor.")
+        return
 
     home_id = teams["home"]["id"]
     away_id = teams["away"]["id"]
@@ -435,7 +471,7 @@ def match_dashboard(fixture_id):
     away_stats = stats_map.get(away_id, [])
 
     if not home_stats or not away_stats:
-        st.info("Bu maç için henüz yeterli analiz verisi bulunmuyor.")
+        st.info("Takım istatistikleri henüz hazır değil.")
         return
 
     hp, ht = calculate_team(home_stats)
