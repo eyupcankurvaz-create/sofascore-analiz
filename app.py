@@ -1,7 +1,6 @@
 import streamlit as st
 import requests
 import math
-from streamlit_autorefresh import st_autorefresh
 
 st.set_page_config(
     page_title="Canlı Maç Analizi",
@@ -9,186 +8,159 @@ st.set_page_config(
     layout="wide"
 )
 
-BASE = "https://v3.football.api-sports.io"
-API_KEY = st.secrets.get("API_FOOTBALL_KEY", "")
-HEADERS = {"x-apisports-key": API_KEY}
+st.title("⚽ CANLI MAÇ ANALİZİ")
+st.caption("Canlı maçları seç ve gol ihtimallerini takip et")
 
-st.title("⚽ CANLI MAÇ GOL ANALİZİ")
-st.caption("Canlı maç seç • Gol olasılıklarını yeşil çubuklarla takip et")
+API_KEY = st.secrets.get("API_FOOTBALL_KEY", "")
+BASE = "https://v3.football.api-sports.io"
+HEADERS = {"x-apisports-key": API_KEY}
 
 if not API_KEY:
     st.error("API anahtarı bulunamadı. Streamlit Secrets ayarını kontrol et.")
     st.stop()
 
-# Seçilen maçın kimliğini oturum boyunca koru
 if "selected_fixture" not in st.session_state:
     st.session_state.selected_fixture = None
 
-# Otomatik yenileme
-st_autorefresh(interval=30000, key="live_refresh")
-
 @st.cache_data(ttl=20)
-def get_live_matches():
-    r = requests.get(
+def get_matches():
+    response = requests.get(
         BASE + "/fixtures",
         headers=HEADERS,
         params={"live": "all"},
         timeout=20
     )
-    r.raise_for_status()
-    return r.json().get("response", [])
+    response.raise_for_status()
+    return response.json().get("response", [])
 
 @st.cache_data(ttl=20)
-def get_match_stats(fixture_id):
-    r = requests.get(
+def get_stats(fixture_id):
+    response = requests.get(
         BASE + "/fixtures/statistics",
         headers=HEADERS,
         params={"fixture": fixture_id},
         timeout=20
     )
-    r.raise_for_status()
-    return r.json().get("response", [])
+    response.raise_for_status()
+    return response.json().get("response", [])
 
-def get_stat(stats, index, name):
+def stat_value(stats, index, name):
     try:
-        for item in stats[index].get("statistics", []):
-            if item.get("type") == name:
-                value = item.get("value")
+        for item in stats[index]["statistics"]:
+            if item["type"] == name:
+                value = item["value"]
                 if value is None:
                     return 0
                 if isinstance(value, str):
                     value = value.replace("%", "")
                 return float(value)
-    except (IndexError, TypeError, ValueError, KeyError):
+    except (IndexError, KeyError, TypeError, ValueError):
         pass
     return 0
 
-def green_bar(label, probability):
-    percent = max(0, min(100, round(probability * 100)))
-    st.write(f"**{label} — %{percent}**")
-    st.markdown(
-        f"""
-        <div style="background:#333; width:100%; height:25px; border-radius:15px; overflow:hidden;">
-            <div style="background:#00cc44; width:{percent}%; height:25px; border-radius:15px;"></div>
-        </div>
-        """,
-        unsafe_allow_html=True
-    )
-
-def calculate_probability(stats, minute, index):
-    shots = get_stat(stats, index, "Total Shots")
-    shots_on_target = get_stat(stats, index, "Shots on Goal")
-    corners = get_stat(stats, index, "Corner Kicks")
+def goal_probability(stats, minute, index):
+    shots = stat_value(stats, index, "Total Shots")
+    on_target = stat_value(stats, index, "Shots on Goal")
+    corners = stat_value(stats, index, "Corner Kicks")
 
     remaining = max(0, 95 - minute)
-    pressure = shots * 0.025 + shots_on_target * 0.09 + corners * 0.025
+    pressure = shots * 0.025 + on_target * 0.09 + corners * 0.025
     rate = pressure * remaining / 45 * 0.10
 
     return max(0, min(1, 1 - math.exp(-rate)))
 
-# Canlı maçları getir
 try:
-    matches = get_live_matches()
+    matches = get_matches()
 except Exception as e:
-    st.error(f"Canlı maç verisi alınamadı: {e}")
+    st.error(f"Canlı maçlar alınamadı: {e}")
     st.stop()
 
 if not matches:
-    st.warning("Şu anda canlı maç bulunamadı.")
+    st.warning("Şu anda canlı maç bulunmuyor.")
     st.stop()
 
-# Maç seçeneklerini hazırla
-match_options = {}
+match_data = {}
 
 for match in matches:
     fixture_id = match["fixture"]["id"]
     home = match["teams"]["home"]["name"]
     away = match["teams"]["away"]["name"]
-    home_score = match["goals"]["home"]
-    away_score = match["goals"]["away"]
+    home_score = match["goals"]["home"] or 0
+    away_score = match["goals"]["away"] or 0
     minute = match["fixture"]["status"]["elapsed"] or 0
     league = match["league"]["name"]
 
-    label = (
-        f"{home} {home_score}-{away_score} {away} "
-        f"| {minute}' | {league}"
+    match_data[fixture_id] = (
+        f"{home} {home_score}-{away_score} {away} | "
+        f"{minute}' | {league}"
     )
-    match_options[label] = fixture_id
 
-# Önceden seçilmiş maç hâlâ canlıysa seçimi koru
-available_ids = list(match_options.values())
+ids = list(match_data.keys())
 
-if st.session_state.selected_fixture not in available_ids:
-    st.session_state.selected_fixture = available_ids[0]
+if st.session_state.selected_fixture not in ids:
+    st.session_state.selected_fixture = ids[0]
 
-current_label = next(
-    label for label, fixture_id in match_options.items()
-    if fixture_id == st.session_state.selected_fixture
+selected_id = st.selectbox(
+    "📺 Canlı maç seç",
+    options=ids,
+    format_func=lambda x: match_data[x],
+    key="selected_fixture"
 )
 
-labels = list(match_options.keys())
-selected_label = st.selectbox(
-    "📺 Analiz etmek istediğin canlı maçı seç:",
-    labels,
-    index=labels.index(current_label),
-    key="match_selector"
+selected_match = next(
+    match for match in matches
+    if match["fixture"]["id"] == selected_id
 )
 
-selected_fixture = match_options[selected_label]
-st.session_state.selected_fixture = selected_fixture
-
-# Seçilen maçın güncel bilgilerini al
-match = next(
-    m for m in matches
-    if m["fixture"]["id"] == selected_fixture
-)
-
-home = match["teams"]["home"]["name"]
-away = match["teams"]["away"]["name"]
-home_score = match["goals"]["home"] or 0
-away_score = match["goals"]["away"] or 0
-minute = match["fixture"]["status"]["elapsed"] or 0
+home = selected_match["teams"]["home"]["name"]
+away = selected_match["teams"]["away"]["name"]
+home_score = selected_match["goals"]["home"] or 0
+away_score = selected_match["goals"]["away"] or 0
+minute = selected_match["fixture"]["status"]["elapsed"] or 0
 
 st.divider()
 st.subheader(f"{home}  {home_score} - {away_score}  {away}")
 st.write(f"**Maç dakikası: {minute}'**")
 
-# İstatistikleri getir
 try:
-    stats = get_match_stats(selected_fixture)
+    stats = get_stats(selected_id)
 except Exception as e:
     st.error(f"Maç istatistikleri alınamadı: {e}")
     st.stop()
 
 if len(stats) < 2:
-    st.warning("Bu maçın istatistikleri henüz API tarafından sağlanmıyor.")
+    st.warning("Bu maç için henüz yeterli istatistik verisi gelmedi.")
     st.stop()
 
-# Olasılıkları hesapla
-home_probability = calculate_probability(stats, minute, 0)
-away_probability = calculate_probability(stats, minute, 1)
-
-match_probability = (
-    1 - (1 - home_probability) * (1 - away_probability)
-)
+home_p = goal_probability(stats, minute, 0)
+away_p = goal_probability(stats, minute, 1)
+match_p = 1 - (1 - home_p) * (1 - away_p)
 
 st.divider()
-st.subheader("🟢 TAKIMLARIN GOL İHTİMALİ")
+st.subheader("⚽ GOL OLASILIKLARI")
 
-left, right = st.columns(2)
+col1, col2, col3 = st.columns(3)
 
-with left:
-    green_bar(home + " gol atar", home_probability)
-
-with right:
-    green_bar(away + " gol atar", away_probability)
+col1.metric(home + " gol atar", f"%{round(home_p * 100)}")
+col2.metric(away + " gol atar", f"%{round(away_p * 100)}")
+col3.metric("Maçta bir gol daha", f"%{round(match_p * 100)}")
 
 st.divider()
-st.subheader("⚽ MAÇTA BİR GOL DAHA OLUR MU?")
-green_bar("Kalan sürede en az bir gol", match_probability)
+st.subheader("📊 TAKIM ANALİZİ")
 
-st.divider()
+if home_p > away_p:
+    st.info(f"{home}, mevcut verilere göre gol atmaya daha yakın görünüyor.")
+elif away_p > home_p:
+    st.info(f"{away}, mevcut verilere göre gol atmaya daha yakın görünüyor.")
+else:
+    st.info("İki takımın tahmini gol ihtimali birbirine yakın.")
+
 st.caption(
-    "Tahminler mevcut maç istatistiklerinden üretilen basit matematiksel "
-    "tahminlerdir. Gerçek xG veya garanti edilmiş bahis olasılığı değildir."
+    "Bu yüzdeler basit istatistiksel tahminlerdir. Gerçek xG veya "
+    "garanti edilmiş bahis olasılığı değildir."
 )
+
+if st.button("🔄 Maç verilerini yenile"):
+    get_matches.clear()
+    get_stats.clear()
+    st.rerun()
