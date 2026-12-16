@@ -15,7 +15,7 @@ st.set_page_config(
 )
 
 # =====================================================
-# RENKLİ TASARIM
+# TASARIM
 # =====================================================
 
 st.markdown("""
@@ -44,58 +44,6 @@ h1, h2, h3, p, label {
 section[data-testid="stSidebar"] {
     background: linear-gradient(180deg,#172b4b,#19243d);
     border-right: 1px solid #46618b;
-}
-
-.hero {
-    background: linear-gradient(115deg,#24518a,#343c79 55%,#245b69);
-    border: 1px solid #668bc4;
-    border-radius: 24px;
-    padding: 34px;
-    text-align: center;
-    box-shadow: 0 15px 45px #0005;
-    margin-bottom: 24px;
-}
-
-.league {
-    color: #c6ddff;
-    font-size: 14px;
-    letter-spacing: 2px;
-    text-transform: uppercase;
-}
-
-.teams {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 25px;
-    flex-wrap: wrap;
-    margin: 22px 0;
-}
-
-.team {
-    font-size: clamp(18px,2.3vw,30px);
-    font-weight: 800;
-    max-width: 38%;
-    color: white;
-}
-
-.score {
-    font-size: clamp(40px,5vw,64px);
-    font-weight: 900;
-    letter-spacing: 4px;
-    color: #ffffff;
-    text-shadow: 0 4px 20px #8ac5ff66;
-}
-
-.live {
-    display: inline-block;
-    color: #ffffff;
-    background: linear-gradient(90deg,#079b70,#18c995);
-    border: 1px solid #75f3ca;
-    border-radius: 30px;
-    padding: 9px 20px;
-    font-weight: 800;
-    box-shadow: 0 0 20px #16d99a55;
 }
 
 .panel {
@@ -192,10 +140,8 @@ div[data-testid="stSelectbox"] svg {
 .stAlert {
     border-radius: 14px;
 }
-
 </style>
 """, unsafe_allow_html=True)
-
 
 # =====================================================
 # API BAĞLANTISI
@@ -219,7 +165,6 @@ def api_request(endpoint, params=None):
             params=params,
             timeout=20
         )
-
         response.raise_for_status()
         data = response.json()
 
@@ -232,19 +177,20 @@ def api_request(endpoint, params=None):
         return []
 
 
-# Canlı maç listesi: 3 dakika önbellek
+# =====================================================
+# ÖNBELLEK
+# =====================================================
+
 @st.cache_data(ttl=180, show_spinner=False)
 def get_live_matches():
     return api_request("/fixtures", {"live": "all"})
 
 
-# Seçilen maç: 60 saniye önbellek
 @st.cache_data(ttl=60, show_spinner=False)
 def get_fixture(fixture_id):
     return api_request("/fixtures", {"id": fixture_id})
 
 
-# Seçilen maçın istatistikleri: 60 saniye önbellek
 @st.cache_data(ttl=60, show_spinner=False)
 def get_fixture_stats(fixture_id):
     return api_request(
@@ -358,26 +304,6 @@ def second_half_level(ht, at, minute):
     return goal_level(value)
 
 
-def match_label(match):
-    teams = match["teams"]
-    goals = match["goals"]
-    elapsed = match["fixture"]["status"].get("elapsed")
-
-    hg = goals["home"] if goals["home"] is not None else 0
-    ag = goals["away"] if goals["away"] is not None else 0
-
-    minute = (
-        f"{elapsed}'"
-        if elapsed is not None
-        else match["fixture"]["status"]["short"]
-    )
-
-    return (
-        f"{teams['home']['name']}  {hg}-{ag}  "
-        f"{teams['away']['name']}  |  {minute}"
-    )
-
-
 # =====================================================
 # SOL MENÜ
 # =====================================================
@@ -393,7 +319,7 @@ st.sidebar.markdown("---")
 live_matches = get_live_matches()
 
 if not live_matches:
-    st.title("⚽ MATCH IQ")
+    st.title("MATCH IQ")
     st.warning("Şu anda canlı maç bulunamadı veya API verisi alınamadı.")
     st.stop()
 
@@ -412,7 +338,14 @@ if st.session_state.selected_fixture_id not in match_map:
     st.session_state.selected_fixture_id = available_ids[0]
 
 
-st.sidebar.markdown("### 🟢 CANLI MAÇLAR")
+def match_label(match_id):
+    match = match_map[match_id]
+    home = match["teams"]["home"]["name"]
+    away = match["teams"]["away"]["name"]
+    return f"{home} - {away}"
+
+
+st.sidebar.markdown("### 🟢 CANLI MAÇ SEÇİMİ")
 
 st.sidebar.markdown(
     f"""
@@ -429,7 +362,7 @@ selected_id = st.sidebar.selectbox(
     index=available_ids.index(
         st.session_state.selected_fixture_id
     ),
-    format_func=lambda x: match_label(match_map[x]),
+    format_func=match_label,
     key="match_selector"
 )
 
@@ -447,7 +380,6 @@ st.sidebar.markdown(
     unsafe_allow_html=True
 )
 
-
 # =====================================================
 # ANA EKRAN
 # =====================================================
@@ -457,7 +389,7 @@ st.markdown(
     unsafe_allow_html=True
 )
 
-st.caption("CANLI MAÇ TAKİBİ  /  GOL TEHDİDİ  /  MAÇ ANALİZİ")
+st.caption("CANLI MAÇ ANALİZİ  /  GOL TEHDİDİ  /  BASKI DEĞERLENDİRMESİ")
 
 
 # =====================================================
@@ -475,7 +407,6 @@ def match_dashboard(fixture_id):
 
     match = match_data[0]
 
-    fixture = match["fixture"]
     teams = match["teams"]
     goals = match["goals"]
 
@@ -485,41 +416,13 @@ def match_dashboard(fixture_id):
     hg = goals["home"] if goals["home"] is not None else 0
     ag = goals["away"] if goals["away"] is not None else 0
 
-    elapsed = fixture["status"].get("elapsed")
-
+    elapsed = match["fixture"]["status"].get("elapsed")
     minute = elapsed if elapsed is not None else 0
-
-    minute_text = (
-        f"{elapsed}'"
-        if elapsed is not None
-        else fixture["status"]["short"]
-    )
 
     stats = get_fixture_stats(fixture_id)
 
-    # MAÇ KARTI
+    # Takım istatistiklerini ID ile eşleştir
 
-    st.markdown(f"""
-    <div class="hero">
-        <div class="league">{match['league']['name']}</div>
-
-        <div class="teams">
-            <div class="team">{home}</div>
-            <div class="score">{hg} - {ag}</div>
-            <div class="team">{away}</div>
-        </div>
-
-        <div class="live">
-            ● {minute_text} &nbsp; CANLI
-        </div>
-    </div>
-    """, unsafe_allow_html=True)
-
-    if len(stats) < 2:
-        st.info("Bu maç için henüz yeterli analiz verisi alınamadı.")
-        return
-
-    # Takım sıralamasını ev sahibi/deplasman ID'leriyle eşleştir
     home_id = teams["home"]["id"]
     away_id = teams["away"]["id"]
 
@@ -532,16 +435,18 @@ def match_dashboard(fixture_id):
     away_stats = stats_map.get(away_id, [])
 
     if not home_stats or not away_stats:
-        st.info("Takım istatistikleri henüz hazır değil.")
+        st.info("Bu maç için henüz yeterli analiz verisi bulunmuyor.")
         return
 
     hp, ht = calculate_team(home_stats)
     ap, at = calculate_team(away_stats)
 
+    # =================================================
     # CANLI ANALİZ
+    # =================================================
 
     st.markdown(
-        '<div class="section-title">✦ Maçın canlı analizi</div>',
+        '<div class="section-title">✦ MAÇIN CANLI ANALİZİ</div>',
         unsafe_allow_html=True
     )
 
@@ -573,10 +478,12 @@ def match_dashboard(fixture_id):
         </div>
         """, unsafe_allow_html=True)
 
+    # =================================================
     # GOL BEKLENTİSİ
+    # =================================================
 
     st.markdown(
-        '<div class="section-title">⚽ Gol beklentisi</div>',
+        '<div class="section-title">⚽ GOL BEKLENTİSİ</div>',
         unsafe_allow_html=True
     )
 
@@ -619,10 +526,12 @@ def match_dashboard(fixture_id):
         </div>
         """, unsafe_allow_html=True)
 
+    # =================================================
     # TAKIM BAZLI TEHDİT
+    # =================================================
 
     st.markdown(
-        '<div class="section-title">🎯 Takım bazlı gol tehdidi</div>',
+        '<div class="section-title">🎯 TAKIM BAZLI GOL TEHDİDİ</div>',
         unsafe_allow_html=True
     )
 
@@ -650,7 +559,9 @@ def match_dashboard(fixture_id):
         </div>
         """, unsafe_allow_html=True)
 
+    # =================================================
     # ALT BİLGİ
+    # =================================================
 
     st.markdown(
         f"""
