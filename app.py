@@ -3,11 +3,7 @@ import streamlit as st
 import requests
 import math
 
-st.set_page_config(
-    page_title="MATCH IQ",
-    page_icon="⚽",
-    layout="wide"
-)
+st.set_page_config(page_title="MATCH IQ", page_icon="⚽", layout="wide")
 
 API_KEY = st.secrets.get("API_FOOTBALL_KEY", "")
 BASE_URL = "https://v3.football.api-sports.io"
@@ -17,78 +13,21 @@ if not API_KEY:
     st.error("API_FOOTBALL_KEY bulunamadı.")
     st.stop()
 
-
-# =====================================================
-# TASARIM
-# =====================================================
-
 st.markdown("""
 <style>
-.stApp {
-    background: #17191d;
-    color: #e5e7eb;
-}
-
-header[data-testid="stHeader"] {
-    background: transparent;
-}
-
-.block-container {
-    max-width: 1450px !important;
-    padding: 1rem 1.3rem !important;
-}
-
-h1 {
-    color: #eeeeee !important;
-    font-size: 22px !important;
-}
-
-[data-testid="stCaptionContainer"] {
-    color: #9298a3 !important;
-    font-size: 11px !important;
-}
-
-[data-testid="stMetric"] {
-    background: #202329;
-    border: 1px solid #30343c;
-    border-radius: 7px;
-    padding: 8px 11px;
-}
-
-[data-testid="stMetricLabel"] {
-    color: #9ca3af !important;
-    font-size: 11px !important;
-}
-
-[data-testid="stMetricValue"] {
-    color: #eeeeee !important;
-    font-size: 20px !important;
-}
-
-[data-testid="stVerticalBlockBorderWrapper"] {
-    background: #202329;
-    border: 1px solid #30343c;
-    border-radius: 9px;
-    padding: 10px 12px !important;
-}
-
-[data-testid="stVerticalBlockBorderWrapper"] [data-testid="stVerticalBlock"] {
-    gap: 0.35rem !important;
-}
-
-[data-testid="column"] {
-    padding-left: 5px !important;
-    padding-right: 5px !important;
-}
-
-hr {
-    border-color: #30343c;
-    margin: 10px 0;
-}
-
-footer {
-    display: none;
-}
+.stApp {background:#17191d;color:#e5e7eb;}
+header[data-testid="stHeader"] {background:transparent;}
+.block-container {max-width:1450px!important;padding:1rem 1.2rem!important;}
+h1 {color:#eeeeee!important;font-size:22px!important;}
+[data-testid="stCaptionContainer"] {color:#9298a3!important;font-size:11px!important;}
+[data-testid="stMetric"] {background:#202329;border:1px solid #30343c;border-radius:7px;padding:8px 11px;}
+[data-testid="stMetricLabel"] {color:#9ca3af!important;font-size:11px!important;}
+[data-testid="stMetricValue"] {color:#eeeeee!important;font-size:20px!important;}
+[data-testid="stVerticalBlockBorderWrapper"] {background:#202329;border:1px solid #30343c;border-radius:9px;padding:10px 12px!important;}
+[data-testid="stVerticalBlockBorderWrapper"] [data-testid="stVerticalBlock"] {gap:.35rem!important;}
+[data-testid="column"] {padding-left:5px!important;padding-right:5px!important;}
+hr {border-color:#30343c;margin:10px 0;}
+footer {display:none;}
 </style>
 """, unsafe_allow_html=True)
 
@@ -105,12 +44,9 @@ def api_get(endpoint, params=None):
             params=params,
             timeout=15
         )
-
         if response.status_code == 200:
             return response.json().get("response", [])
-
         return []
-
     except requests.RequestException:
         return []
 
@@ -122,10 +58,7 @@ def get_live_matches():
 
 @st.cache_data(ttl=180)
 def get_match_stats(fixture_id):
-    return api_get(
-        "/fixtures/statistics",
-        {"fixture": fixture_id}
-    )
+    return api_get("/fixtures/statistics", {"fixture": fixture_id})
 
 
 # =====================================================
@@ -154,22 +87,17 @@ def get_info(match):
 def number(value):
     if value is None:
         return 0
-
     try:
-        return float(
-            str(value).replace("%", "").replace(",", ".")
-        )
+        return float(str(value).replace("%", "").replace(",", "."))
     except (ValueError, TypeError):
         return 0
 
 
 def get_stat(stats, names):
     wanted = [name.lower() for name in names]
-
     for item in stats:
         if str(item.get("type", "")).lower() in wanted:
             return item.get("value")
-
     return None
 
 
@@ -181,15 +109,12 @@ def get_team_stats(match, stats):
     home_id = match.get("teams", {}).get("home", {}).get("id")
     away_id = match.get("teams", {}).get("away", {}).get("id")
 
-    home_stats = []
-    away_stats = []
+    home_stats, away_stats = [], []
 
     for item in stats:
         team_id = item.get("team", {}).get("id")
-
         if team_id == home_id:
             home_stats = item.get("statistics", [])
-
         elif team_id == away_id:
             away_stats = item.get("statistics", [])
 
@@ -197,21 +122,10 @@ def get_team_stats(match, stats):
 
 
 def read_team_data(stats):
-    possession = number(
-        get_stat(stats, ["Ball Possession"])
-    )
-
-    passes = number(
-        get_stat(stats, ["Total Passes"])
-    )
-
-    accurate = number(
-        get_stat(stats, ["Passes Accurate"])
-    )
-
-    accuracy = number(
-        get_stat(stats, ["Passes %"])
-    )
+    possession = number(get_stat(stats, ["Ball Possession"]))
+    passes = number(get_stat(stats, ["Total Passes"]))
+    accurate = number(get_stat(stats, ["Passes Accurate"]))
+    accuracy = number(get_stat(stats, ["Passes %"]))
 
     if accuracy == 0 and passes > 0:
         accuracy = accurate / passes * 100
@@ -232,17 +146,9 @@ def calculate_tempo(home_data, away_data, minute):
     if minute < 10:
         return None
 
-    total_passes = (
-        home_data["passes"] + away_data["passes"]
-    )
-
-    total_accurate = (
-        home_data["accurate"] + away_data["accurate"]
-    )
-
-    possession = (
-        home_data["possession"] + away_data["possession"]
-    )
+    total_passes = home_data["passes"] + away_data["passes"]
+    total_accurate = home_data["accurate"] + away_data["accurate"]
+    possession = home_data["possession"] + away_data["possession"]
 
     if total_passes <= 0:
         return None
@@ -268,16 +174,10 @@ def calculate_tempo(home_data, away_data, minute):
 # =====================================================
 
 def pressure_score(data, minute):
-    if minute <= 0:
+    if minute <= 0 or not any(data.values()):
         return None
 
-    if not any(data.values()):
-        return None
-
-    pass_activity = min(
-        100,
-        data["passes"] / minute / 15 * 100
-    )
+    pass_activity = min(100, data["passes"] / minute / 15 * 100)
 
     return (
         data["possession"] * 0.45
@@ -309,7 +209,6 @@ def calculate_pressure(home_data, away_data, info):
 
 def calculate_goals(info, hp, ap):
     minute = info["minute"]
-
     duration = 120 if info["status"] in ["ET", "BT"] else 90
     remaining = max(0, duration - minute)
 
@@ -319,8 +218,7 @@ def calculate_goals(info, hp, ap):
     expected = remaining / duration * 1.20
 
     if hp + ap <= 0:
-        home_share = 0.5
-        away_share = 0.5
+        home_share = away_share = 0.5
     else:
         home_share = hp / (hp + ap)
         away_share = ap / (hp + ap)
@@ -353,48 +251,80 @@ def calculate_goals(info, hp, ap):
 
 
 # =====================================================
-# YAN YANA YEŞİL ÇUBUKLAR
+# GERÇEK DEĞERE GÖRE DOLAN YAN YANA ÇUBUKLAR
 # =====================================================
 
-def draw_bars(tempo, total):
+def draw_bars(tempo, goal_probability):
 
-    tempo = max(0, min(100, tempo))
-    total = max(0, min(100, total))
+    tempo = max(0, min(100, float(tempo)))
+    goal_probability = max(0, min(100, float(goal_probability)))
 
     st.markdown(
         f"""
-        <div style="display:flex;gap:14px;margin-top:10px;">
-
-            <div style="flex:1;min-width:0;">
-                <div style="display:flex;justify-content:space-between;
-                font-size:11px;color:#b8bec8;margin-bottom:5px;">
-                    <span>Tempo</span>
-                    <b style="color:#65c98b;">%{tempo:.0f}</b>
+        <div style="
+            display:grid;
+            grid-template-columns:1fr 1fr;
+            gap:16px;
+            width:100%;
+            margin:12px 0 8px 0;
+        ">
+            <div style="min-width:0;">
+                <div style="
+                    display:flex;
+                    justify-content:space-between;
+                    align-items:center;
+                    margin-bottom:6px;
+                    font-size:11px;
+                    color:#c4c7ce;
+                ">
+                    <span>MAÇ TEMPOSU</span>
+                    <b style="color:#43c879;">%{tempo:.0f}</b>
                 </div>
-
-                <div style="height:9px;background:#363b42;
-                border-radius:10px;overflow:hidden;">
-                    <div style="height:100%;width:{tempo}%;
-                    background:#43b978;border-radius:10px;
-                    transition:width .5s;"></div>
+                <div style="
+                    width:100%;
+                    height:11px;
+                    background:#383e44;
+                    border-radius:20px;
+                    overflow:hidden;
+                ">
+                    <div style="
+                        width:{tempo}%;
+                        height:100%;
+                        background:#43c879;
+                        border-radius:20px;
+                        transition:width .6s ease;
+                    "></div>
                 </div>
             </div>
 
-            <div style="flex:1;min-width:0;">
-                <div style="display:flex;justify-content:space-between;
-                font-size:11px;color:#b8bec8;margin-bottom:5px;">
-                    <span>Ek gol</span>
-                    <b style="color:#65c98b;">%{total:.0f}</b>
+            <div style="min-width:0;">
+                <div style="
+                    display:flex;
+                    justify-content:space-between;
+                    align-items:center;
+                    margin-bottom:6px;
+                    font-size:11px;
+                    color:#c4c7ce;
+                ">
+                    <span>EK GOL İHTİMALİ</span>
+                    <b style="color:#43c879;">%{goal_probability:.0f}</b>
                 </div>
-
-                <div style="height:9px;background:#363b42;
-                border-radius:10px;overflow:hidden;">
-                    <div style="height:100%;width:{total}%;
-                    background:#43b978;border-radius:10px;
-                    transition:width .5s;"></div>
+                <div style="
+                    width:100%;
+                    height:11px;
+                    background:#383e44;
+                    border-radius:20px;
+                    overflow:hidden;
+                ">
+                    <div style="
+                        width:{goal_probability}%;
+                        height:100%;
+                        background:#43c879;
+                        border-radius:20px;
+                        transition:width .6s ease;
+                    "></div>
                 </div>
             </div>
-
         </div>
         """,
         unsafe_allow_html=True
@@ -435,33 +365,17 @@ def draw_card(item, index, col):
                     <span>{item['league']}</span>
                     <span>{item['minute']}'</span>
                 </div>
-                """,
-                unsafe_allow_html=True
-            )
-
-            st.markdown(
-                f"""
-                <div style="text-align:center;margin:7px 0;
+                <div style="text-align:center;margin:8px 0;
                 color:#eeeeee;font-size:15px;font-weight:600;">
                     {item['home']}
-                    <span style="color:#b8bec8;font-size:19px;
-                    margin:0 9px;">
+                    <span style="color:#b8bec8;font-size:19px;margin:0 9px;">
                         {item['hg']} - {item['ag']}
                     </span>
                     {item['away']}
                 </div>
-                """,
-                unsafe_allow_html=True
-            )
-
-            st.markdown(
-                f"""
-                <div style="display:flex;justify-content:space-between;
-                color:#b7bdc7;font-size:11px;">
-                    <span>Maç temposu</span>
-                    <b style="color:#eeeeee;">
-                        {item['tempo']:.0f}/100 · {tempo_label}
-                    </b>
+                <div style="font-size:11px;color:#b7bdc7;">
+                    Maç temposu: <b style="color:#eeeeee;">
+                    {item['tempo']:.0f}/100 · {tempo_label}</b>
                 </div>
                 """,
                 unsafe_allow_html=True
@@ -472,7 +386,7 @@ def draw_card(item, index, col):
             st.markdown(
                 f"""
                 <div style="background:#292d34;border-radius:6px;
-                padding:9px;margin-top:12px;font-size:12px;
+                padding:9px;margin-top:8px;font-size:12px;
                 color:#c8cbd1;line-height:1.8;">
                     Baskı kuran:
                     <b style="color:#eeeeee;">{item['pressure']}</b>
@@ -480,20 +394,12 @@ def draw_card(item, index, col):
                     Gol ihtimali yüksek takım:
                     <b style="color:#eeeeee;">{item['scorer']}</b>
                 </div>
-                """,
-                unsafe_allow_html=True
-            )
-
-            st.markdown(
-                f"""
                 <div style="display:flex;justify-content:space-between;
                 margin-top:8px;font-size:11px;color:#a5abb5;">
                     <span>{item['home']}:
-                    <b style="color:#eeeeee;">%{item['home_prob']:.0f}</b>
-                    </span>
+                    <b style="color:#eeeeee;">%{item['home_prob']:.0f}</b></span>
                     <span>{item['away']}:
-                    <b style="color:#eeeeee;">%{item['away_prob']:.0f}</b>
-                    </span>
+                    <b style="color:#eeeeee;">%{item['away_prob']:.0f}</b></span>
                 </div>
                 """,
                 unsafe_allow_html=True
@@ -524,7 +430,6 @@ def live_dashboard():
             continue
 
         stats = get_match_stats(info["id"])
-
         home_stats, away_stats = get_team_stats(match, stats)
 
         home_data = read_team_data(home_stats)
@@ -549,11 +454,7 @@ def live_dashboard():
         st.info("Tempo analizi için yeterli istatistik bulunamadı.")
         return
 
-    candidates.sort(
-        key=lambda x: x["tempo"],
-        reverse=True
-    )
-
+    candidates.sort(key=lambda x: x["tempo"], reverse=True)
     selected = candidates[:4]
 
     for item in selected:
@@ -582,7 +483,6 @@ def live_dashboard():
     st.caption("CANLI MAÇ ANALİZİ · EN YÜKSEK TEMPOLU 4 MAÇ")
 
     a, b, c = st.columns(3)
-
     a.metric("Canlı maç", len(matches))
     b.metric("Analiz edilen", len(candidates))
     c.metric("Gösterilen", len(selected))
@@ -596,8 +496,8 @@ def live_dashboard():
         draw_card(item, i + 1, col)
 
     st.caption(
-        "Tahminler pas aktivitesi, topa sahip olma ve maç süresine "
-        "dayalı yaklaşık model sonuçlarıdır. Resmî gol beklentisi değildir."
+        "Çubukların doluluk oranı hesaplanan yüzdelere eşittir. "
+        "Tahminler yaklaşık model sonuçlarıdır; resmî gol beklentisi değildir."
     )
 
 
