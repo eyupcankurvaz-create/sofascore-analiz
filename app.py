@@ -15,21 +15,15 @@ st.set_page_config(
 st.markdown("""
 <style>
 .stApp {
-    background:
-        radial-gradient(ellipse at 50% -20%, #17344b 0%, transparent 55%),
-        #080e18;
+    background: radial-gradient(ellipse at 50% -20%, #17344b 0%, transparent 55%), #080e18;
     color: #f1f5f9;
 }
 .block-container {
     max-width: 1600px;
     padding: 1.5rem 2rem 2rem;
 }
-header[data-testid="stHeader"] {
-    background: transparent;
-}
-h1,h2,h3,p,label {
-    color: #f1f5f9 !important;
-}
+header[data-testid="stHeader"] {background: transparent;}
+h1,h2,h3,p,label {color: #f1f5f9 !important;}
 section[data-testid="stSidebar"] {
     background: #0e1826;
     border-right: 1px solid #24364b;
@@ -116,9 +110,7 @@ section[data-testid="stSidebar"] {
     letter-spacing: 1px;
     color: white;
 }
-.brand span {
-    color: #42e69a;
-}
+.brand span {color: #42e69a;}
 .sidebar-note {
     background: #142235;
     border: 1px solid #263c53;
@@ -143,7 +135,6 @@ div[data-testid="stSelectbox"] > div > div {
 </style>
 """, unsafe_allow_html=True)
 
-
 # -----------------------------
 # API BAĞLANTISI
 # -----------------------------
@@ -157,26 +148,39 @@ BASE_URL = "https://v3.football.api-sports.io"
 HEADERS = {"x-apisports-key": API_KEY}
 
 
-def api_request(endpoint, params=None):
+@st.cache_data(ttl=120, show_spinner=False)
+def api_cached(endpoint, params_tuple):
+    """Aynı API isteğini 120 saniye boyunca önbellekten döndürür."""
     try:
         response = requests.get(
             BASE_URL + endpoint,
             headers=HEADERS,
-            params=params,
+            params=dict(params_tuple),
             timeout=20
         )
         response.raise_for_status()
         data = response.json()
 
         if data.get("errors"):
-            st.error(f"API hatası: {data['errors']}")
             return []
 
         return data.get("response", [])
 
-    except requests.exceptions.RequestException as error:
-        st.error(f"API bağlantı hatası: {error}")
+    except requests.exceptions.RequestException:
         return []
+
+
+def api_request(endpoint, params=None):
+    params = params or {}
+    return api_cached(endpoint, tuple(sorted(params.items())))
+
+
+# -----------------------------
+# CANLI MAÇ LİSTESİ
+# -----------------------------
+@st.cache_data(ttl=300, show_spinner=False)
+def get_live_matches():
+    return api_request("/fixtures", {"live": "all"})
 
 
 # -----------------------------
@@ -305,11 +309,11 @@ st.sidebar.markdown(
 st.sidebar.caption("LIVE FOOTBALL ANALYSIS")
 st.sidebar.markdown("---")
 
-live_matches = api_request("/fixtures", {"live": "all"})
+live_matches = get_live_matches()
 
 if not live_matches:
     st.title("⚽ MATCH IQ")
-    st.warning("Şu anda canlı maç bulunamadı.")
+    st.warning("Şu anda canlı maç bulunamadı veya canlı maç listesi alınamadı.")
     st.stop()
 
 match_map = {
@@ -322,8 +326,23 @@ available_ids = list(match_map.keys())
 if "selected_fixture_id" not in st.session_state:
     st.session_state.selected_fixture_id = available_ids[0]
 
-if st.session_state.selected_fixture_id not in match_map:
-    st.session_state.selected_fixture_id = available_ids[0]
+# Seçilen maç canlı listesinden çıkmışsa seçimi sıfırlama.
+# Seçili maçın ID'sini seçeneklerde tut.
+selected_id = st.session_state.selected_fixture_id
+
+if selected_id not in match_map:
+    match_map[selected_id] = {
+        "fixture": {
+            "id": selected_id,
+            "status": {"elapsed": None, "short": "Seçili maç"}
+        },
+        "teams": {
+            "home": {"name": "Seçili maç"},
+            "away": {"name": ""}
+        },
+        "goals": {"home": 0, "away": 0}
+    }
+    available_ids.append(selected_id)
 
 st.sidebar.markdown("### 🟢 CANLI MAÇLAR")
 st.sidebar.markdown(
@@ -343,10 +362,9 @@ st.session_state.selected_fixture_id = selected_id
 
 st.sidebar.markdown("---")
 st.sidebar.markdown(
-    '<div class="sidebar-note">⚡ Seçtiğin maçın analizi otomatik yenilenir. Başka bir maç seçmediğin sürece seçim alanı korunur.</div>',
+    '<div class="sidebar-note">⚡ Maç listesi 5 dakikada, seçilen maç analizi 2 dakikada yenilenir.</div>',
     unsafe_allow_html=True
 )
-
 
 # -----------------------------
 # ANA ANALİZ EKRANI
@@ -358,7 +376,7 @@ st.markdown(
 st.caption("CANLI MAÇ TAKİBİ  /  GOL TEHDİDİ  /  MAÇ ANALİZİ")
 
 
-@st.fragment(run_every=60)
+@st.fragment(run_every=120)
 def match_dashboard(fixture_id):
 
     match_data = api_request("/fixtures", {"id": fixture_id})
@@ -406,8 +424,10 @@ def match_dashboard(fixture_id):
     hp, ht = calculate_team(stats[0]["statistics"])
     ap, at = calculate_team(stats[1]["statistics"])
 
-    # Takım analizi
-    st.markdown('<div class="section-title">✦ Maçın canlı analizi</div>', unsafe_allow_html=True)
+    st.markdown(
+        '<div class="section-title">✦ Maçın canlı analizi</div>',
+        unsafe_allow_html=True
+    )
 
     col1, col2 = st.columns(2, gap="medium")
 
@@ -429,8 +449,10 @@ def match_dashboard(fixture_id):
         </div>
         """, unsafe_allow_html=True)
 
-    # Gol beklentileri
-    st.markdown('<div class="section-title">⚽ Gol beklentisi</div>', unsafe_allow_html=True)
+    st.markdown(
+        '<div class="section-title">⚽ Gol beklentisi</div>',
+        unsafe_allow_html=True
+    )
 
     first = first_half_level(ht, at, minute, hg + ag)
     second = second_half_level(ht, at, minute)
@@ -465,8 +487,10 @@ def match_dashboard(fixture_id):
         </div>
         """, unsafe_allow_html=True)
 
-    # Takımlara göre gol tehdidi
-    st.markdown('<div class="section-title">🎯 Takım bazlı gol tehdidi</div>', unsafe_allow_html=True)
+    st.markdown(
+        '<div class="section-title">🎯 Takım bazlı gol tehdidi</div>',
+        unsafe_allow_html=True
+    )
 
     c4, c5 = st.columns(2, gap="medium")
 
@@ -489,7 +513,7 @@ def match_dashboard(fixture_id):
         """, unsafe_allow_html=True)
 
     st.markdown(
-        f'<div class="footer">SON GÜNCELLEME: {datetime.now().strftime("%H:%M:%S")} &nbsp; | &nbsp; OTOMATİK YENİLEME: 60 SANİYE<br>Gol seviyeleri istatistik temelli yaklaşık değerlendirmelerdir; gerçek xG veya kesin gol olasılığı değildir.</div>',
+        f'<div class="footer">SON GÜNCELLEME: {datetime.now().strftime("%H:%M:%S")} &nbsp; | &nbsp; OTOMATİK YENİLEME: 120 SANİYE<br>Gol seviyeleri istatistik temelli yaklaşık değerlendirmelerdir; gerçek xG veya kesin gol olasılığı değildir.</div>',
         unsafe_allow_html=True
     )
 
