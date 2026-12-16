@@ -1,5 +1,4 @@
 streamlit
 requests
-scipy
-plotly
-curl_cffi
+pandas
+streamlit-autorefresh
