@@ -2,3 +2,4 @@ streamlit
 requests
 scipy
 plotly
+curl_cffi
