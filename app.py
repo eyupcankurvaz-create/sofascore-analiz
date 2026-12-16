@@ -1,4 +1,5 @@
 import streamlit as st
+import streamlit.components.v1 as components
 import requests
 import math
 from datetime import datetime
@@ -8,14 +9,14 @@ from datetime import datetime
 # =====================================================
 
 st.set_page_config(
-    page_title="MATCH IQ — 1 Gol Sinyalleri",
+    page_title="MATCH IQ — 10 Dk Gol Sinyalleri",
     page_icon="⚽",
     layout="wide",
     initial_sidebar_state="collapsed"
 )
 
 # =====================================================
-# TASARIM (BELİRGİN BÜYÜK YAZILAR + TEK EKRANA SIĞAN DÜZEN)
+# TASARIM (BÜYÜK YAZILAR + SİNYAL UYARISI + TEK EKRAN)
 # =====================================================
 
 st.markdown("""
@@ -31,7 +32,7 @@ st.markdown("""
 
 .block-container {
     max-width: 1920px;
-    padding: 0.7rem 1.6rem 1rem !important;
+    padding: 0.65rem 1.5rem 0.9rem !important;
 }
 
 header[data-testid="stHeader"] {
@@ -45,17 +46,19 @@ header[data-testid="stHeader"] {
     padding: 4px 0 8px;
     border-bottom: 1px solid #1e2b40;
     margin-bottom: 8px;
+    gap: 12px;
+    flex-wrap: wrap;
 }
 
 .brand-wrap {
     display: flex;
     align-items: center;
-    gap: 14px;
+    gap: 12px;
     flex-wrap: wrap;
 }
 
 .brand-logo {
-    font-size: 34px !important;
+    font-size: 32px !important;
     font-weight: 950 !important;
     letter-spacing: -0.5px;
     color: #ffffff !important;
@@ -72,10 +75,36 @@ header[data-testid="stHeader"] {
     background: rgba(16, 185, 129, 0.14);
     color: #34d399 !important;
     border: 1px solid rgba(16, 185, 129, 0.35);
-    padding: 4px 14px;
+    padding: 4px 12px;
     border-radius: 999px;
-    font-size: 16px !important;
+    font-size: 15px !important;
     font-weight: 800 !important;
+}
+
+.alert-banner {
+    background: linear-gradient(90deg, rgba(16, 185, 129, 0.22), rgba(245, 158, 11, 0.18));
+    border: 1.5px solid #10b981;
+    border-radius: 12px;
+    padding: 8px 14px;
+    margin-bottom: 8px;
+    color: #ffffff !important;
+    font-size: 18px !important;
+    font-weight: 900 !important;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.alert-badge {
+    background: #10b981;
+    color: #061018 !important;
+    padding: 2px 10px;
+    border-radius: 999px;
+    font-size: 14px !important;
+    font-weight: 950 !important;
+    text-transform: uppercase;
 }
 
 .page-header {
@@ -83,12 +112,12 @@ header[data-testid="stHeader"] {
     align-items: baseline;
     justify-content: space-between;
     gap: 12px;
-    margin-bottom: 10px;
+    margin-bottom: 8px;
     flex-wrap: wrap;
 }
 
 .page-title {
-    font-size: 38px !important;
+    font-size: 34px !important;
     font-weight: 950 !important;
     color: #ffffff !important;
     margin: 0 !important;
@@ -96,7 +125,7 @@ header[data-testid="stHeader"] {
 }
 
 .page-sub {
-    font-size: 17px !important;
+    font-size: 16px !important;
     color: #a4bad6 !important;
     font-weight: 600 !important;
 }
@@ -105,22 +134,22 @@ header[data-testid="stHeader"] {
     background: #0f1623;
     border: 1px solid #1f2e45;
     border-radius: 16px;
-    padding: 12px 14px;
+    padding: 11px 14px;
 }
 
 .panel-title {
-    font-size: 23px !important;
+    font-size: 22px !important;
     font-weight: 900 !important;
     color: #ffffff !important;
-    margin-bottom: 6px;
+    margin-bottom: 5px;
 }
 
 .col-headers {
     display: grid;
-    grid-template-columns: 2.3fr 0.6fr 1.5fr 1fr;
+    grid-template-columns: 2.2fr 0.6fr 1.6fr 1fr;
     gap: 8px;
-    padding: 5px 10px;
-    font-size: 15px !important;
+    padding: 4px 10px;
+    font-size: 14px !important;
     font-weight: 850 !important;
     text-transform: uppercase;
     letter-spacing: 0.4px;
@@ -131,46 +160,57 @@ header[data-testid="stHeader"] {
 
 .match-row-card {
     border-radius: 12px;
-    padding: 7px 12px;
+    padding: 6px 11px;
     margin-bottom: 5px;
 }
 
 .match-row-meta {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     margin-bottom: 2px;
+    flex-wrap: wrap;
 }
 
 .min-tag {
     color: #34d399 !important;
     font-weight: 950 !important;
-    font-size: 19px !important;
+    font-size: 18px !important;
 }
 
 .league-tag {
     color: #9cb2cf !important;
     font-weight: 700 !important;
-    font-size: 16px !important;
+    font-size: 15px !important;
+}
+
+.sig-tag {
+    background: rgba(16, 185, 129, 0.2);
+    color: #6ee7b7 !important;
+    border: 1px solid rgba(16, 185, 129, 0.5);
+    padding: 1px 9px;
+    border-radius: 999px;
+    font-size: 13px !important;
+    font-weight: 900 !important;
 }
 
 .team-line div {
-    font-size: 22px !important;
+    font-size: 21px !important;
     font-weight: 900 !important;
     color: #ffffff !important;
-    line-height: 1.25 !important;
+    line-height: 1.22 !important;
 }
 
 .score-box div {
-    font-size: 23px !important;
+    font-size: 22px !important;
     font-weight: 950 !important;
     color: #ffffff !important;
     text-align: center;
-    line-height: 1.25 !important;
+    line-height: 1.22 !important;
 }
 
 .prob-pct-row div {
-    font-size: 19px !important;
+    font-size: 18px !important;
     font-weight: 900 !important;
     color: #e2ecf8 !important;
     line-height: 1.25 !important;
@@ -185,8 +225,8 @@ header[data-testid="stHeader"] {
 }
 
 .ring-badge {
-    width: 68px;
-    height: 68px;
+    width: 66px;
+    height: 66px;
     border-radius: 50%;
     border: 5px solid #10b981;
     background: rgba(16, 185, 129, 0.1);
@@ -208,14 +248,14 @@ header[data-testid="stHeader"] {
 }
 
 .ring-num {
-    font-size: 20px !important;
+    font-size: 19px !important;
     font-weight: 950 !important;
     color: #ffffff !important;
     line-height: 1.05 !important;
 }
 
 .ring-lbl {
-    font-size: 13px !important;
+    font-size: 12px !important;
     font-weight: 850 !important;
     color: #dce7f7 !important;
     margin-top: 1px;
@@ -225,13 +265,13 @@ header[data-testid="stHeader"] {
     background: linear-gradient(180deg, #132233 0%, #0e1522 100%);
     border: 1px solid #223852;
     border-radius: 14px;
-    padding: 12px 14px;
+    padding: 11px 14px;
     text-align: center;
     margin-bottom: 8px;
 }
 
 .detail-league {
-    font-size: 16px !important;
+    font-size: 15px !important;
     font-weight: 800 !important;
     color: #9cb2cf !important;
     text-transform: uppercase;
@@ -239,18 +279,18 @@ header[data-testid="stHeader"] {
 }
 
 .detail-teams {
-    font-size: 26px !important;
+    font-size: 25px !important;
     font-weight: 950 !important;
     color: #ffffff !important;
-    margin-top: 4px;
+    margin-top: 3px;
     line-height: 1.2 !important;
 }
 
 .detail-score {
-    font-size: 42px !important;
+    font-size: 40px !important;
     font-weight: 950 !important;
     color: #ffffff !important;
-    margin: 4px 0 !important;
+    margin: 3px 0 !important;
     line-height: 1.1 !important;
     letter-spacing: 2px;
 }
@@ -260,20 +300,20 @@ header[data-testid="stHeader"] {
     background: rgba(16, 185, 129, 0.16);
     color: #34d399 !important;
     border: 1px solid rgba(16, 185, 129, 0.4);
-    padding: 3px 16px;
+    padding: 2px 15px;
     border-radius: 999px;
-    font-size: 19px !important;
+    font-size: 18px !important;
     font-weight: 950 !important;
 }
 
 .signal-banner {
-    background: rgba(16, 185, 129, 0.12);
-    border: 1px solid rgba(16, 185, 129, 0.32);
+    background: rgba(16, 185, 129, 0.14);
+    border: 1px solid rgba(16, 185, 129, 0.4);
     color: #6ee7b7 !important;
     border-radius: 11px;
     padding: 8px 12px;
     font-size: 18px !important;
-    font-weight: 850 !important;
+    font-weight: 900 !important;
     text-align: center;
     margin-bottom: 8px;
 }
@@ -299,14 +339,14 @@ div[data-testid="stMetricLabel"] {
 div[data-testid="stMetricValue"] div,
 div[data-testid="stMetricValue"] {
     color: #ffffff !important;
-    font-size: 40px !important;
+    font-size: 38px !important;
     font-weight: 950 !important;
     line-height: 1.1 !important;
 }
 
 div[data-testid="stCaptionContainer"] p,
 div[data-testid="stCaptionContainer"] {
-    font-size: 16px !important;
+    font-size: 15px !important;
     font-weight: 700 !important;
     color: #a9bed8 !important;
 }
@@ -315,16 +355,16 @@ div[data-testid="stButton"] button,
 div[data-testid="stButton"] button p {
     background: #15253b;
     color: #ffffff !important;
-    font-size: 17px !important;
+    font-size: 16px !important;
     font-weight: 900 !important;
 }
 
 div[data-testid="stButton"] button {
     border: 1px solid #2e4566;
     border-radius: 9px;
-    padding: 0.25rem 0.65rem !important;
-    min-height: 2.1rem !important;
-    margin-bottom: 5px !important;
+    padding: 0.22rem 0.6rem !important;
+    min-height: 2rem !important;
+    margin-bottom: 4px !important;
 }
 
 div[data-testid="stButton"] button:hover {
@@ -335,7 +375,7 @@ div[data-testid="stButton"] button:hover {
 .footer-note {
     text-align: center;
     color: #8ea6c7 !important;
-    font-size: 15px !important;
+    font-size: 14px !important;
     font-weight: 600 !important;
     margin-top: 6px;
 }
@@ -463,6 +503,36 @@ def level_meta(pct):
     return "Düşük", "low"
 
 
+def play_signal_sound(signature):
+    """Yeni bir sinyal seti oluştuğunda kısa bip uyarısı çalar."""
+    if not signature:
+        return
+    components.html(
+        f"""
+        <script>
+        (function() {{
+            const sig = "{signature}";
+            if (window.__lastMatchIqSignal === sig) return;
+            window.__lastMatchIqSignal = sig;
+            try {{
+                const ctx = new (window.AudioContext || window.webkitAudioContext)();
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = "triangle";
+                osc.frequency.setValueAtTime(880, ctx.currentTime);
+                gain.gain.setValueAtTime(0.12, ctx.currentTime);
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start();
+                osc.stop(ctx.currentTime + 0.18);
+            }} catch (e) {{}}
+        }})();
+        </script>
+        """,
+        height=0,
+    )
+
+
 def analyze_match(match, stats=None):
     teams = match["teams"]
     goals = match["goals"]
@@ -550,7 +620,7 @@ def get_top_4_matches(live_matches_list):
 
 
 # =====================================================
-# ÜST BAR & BAŞLIK
+# ÜST BAR & SİNYAL AYARI
 # =====================================================
 
 live_matches, api_error = get_live_matches()
@@ -588,20 +658,30 @@ st.markdown(
         </div>
         <div class="league-tag">{datetime.now().strftime("%H:%M")} TSI</div>
     </div>
-    <div class="page-header">
-        <h1 class="page-title">1 Gol Olma İhtimali</h1>
-        <div class="page-sub">En yüksek 1 gol ihtimaline sahip 4 canlı maç • Sadece olasılık çıktıları</div>
-    </div>
     """,
     unsafe_allow_html=True
 )
 
+ctrl_l, ctrl_m, ctrl_r = st.columns([4, 4, 4])
+with ctrl_l:
+    st.markdown('<h1 class="page-title">1 Gol Olma İhtimali</h1>', unsafe_allow_html=True)
+with ctrl_m:
+    signal_threshold = st.slider(
+        "10 Dk Gol Sinyal Eşiği (%)",
+        min_value=20,
+        max_value=80,
+        value=45,
+        step=5,
+    )
+with ctrl_r:
+    sound_enabled = st.toggle("🔊 Sinyal Ses Uyarısı", value=True)
+
 # =====================================================
-# İKİ KOLONLU DÜZEN (TEK EKRANA SIĞAN YAPI)
+# İKİ KOLONLU DÜZEN + SİNYAL UYARISI
 # =====================================================
 
 @st.fragment(run_every=60)
-def live_four_board():
+def live_four_board(threshold, sound_on):
     fresh_matches, fresh_err = get_live_matches()
     if fresh_err:
         st.error(f"Güncelleme hatası: {fresh_err}")
@@ -611,6 +691,26 @@ def live_four_board():
     if not current_top4:
         st.info("Canlı maç verisi güncelleniyor...")
         return
+
+    high_10_matches = [m for m in current_top4 if m["p_next_10"] >= threshold]
+
+    if high_10_matches:
+        summary_items = [
+            f"{m['home']} - {m['away']} ({m['minute_str']} • %{m['p_next_10']})"
+            for m in high_10_matches
+        ]
+        sig_text = "  |  ".join(summary_items)
+        st.markdown(
+            f"""
+            <div class="alert-banner">
+                <div>🚨 ÖNÜMÜZDEKİ 10 DK GOL SİNYALİ (≥ %{threshold}): {sig_text}</div>
+                <div class="alert-badge">{len(high_10_matches)} SİNYAL</div>
+            </div>
+            """,
+            unsafe_allow_html=True
+        )
+        if sound_on:
+            play_signal_sound(f"{threshold}:{sig_text}")
 
     selected_id = st.session_state.selected_fixture_id
     selected_match = next(
@@ -629,7 +729,7 @@ def live_four_board():
             <div class="col-headers">
                 <div>Karşılaşma & Dakika</div>
                 <div style="text-align:center;">Skor</div>
-                <div>Takım 1 Gol</div>
+                <div>10 Dk / Takım</div>
                 <div style="text-align:right;">Maç Sonu</div>
             </div>
             """,
@@ -639,17 +739,20 @@ def live_four_board():
         for idx, m in enumerate(current_top4):
             lvl_text, ring_cls = level_meta(m["p_rest_match"])
             is_sel = m["fixture_id"] == selected_match["fixture_id"]
-            border_color = "#10b981" if is_sel else "#1e2a3d"
-            bg_color = "#142234" if is_sel else "#0c121d"
+            is_signal = m["p_next_10"] >= threshold
+            border_color = "#10b981" if (is_signal or is_sel) else "#1e2a3d"
+            bg_color = "#132638" if is_signal else ("#142234" if is_sel else "#0c121d")
+            sig_badge = '<span class="sig-tag">⚡ 10 DK SİNYAL</span>' if is_signal else ""
 
             st.markdown(
                 f"""
-                <div class="match-row-card" style="background:{bg_color}; border:1px solid {border_color};">
+                <div class="match-row-card" style="background:{bg_color}; border:1.5px solid {border_color};">
                     <div class="match-row-meta">
                         <span class="min-tag">#{idx + 1} • {m['minute_str']}</span>
                         <span class="league-tag">{m['league']}</span>
+                        {sig_badge}
                     </div>
-                    <div style="display:grid; grid-template-columns:2.3fr 0.6fr 1.5fr 1fr; align-items:center; gap:8px;">
+                    <div style="display:grid; grid-template-columns:2.2fr 0.6fr 1.6fr 1fr; align-items:center; gap:8px;">
                         <div class="team-line">
                             <div>{m['home']}</div>
                             <div>{m['away']}</div>
@@ -659,8 +762,8 @@ def live_four_board():
                             <div>{m['ag']}</div>
                         </div>
                         <div class="prob-pct-row">
-                            <div>Ev: <span class="ev">%{m['p_home_1goal']}</span></div>
-                            <div>Dep: <span class="dep">%{m['p_away_1goal']}</span></div>
+                            <div>10 Dk: <span class="ev">%{m['p_next_10']}</span></div>
+                            <div>Ev <span class="ev">%{m['p_home_1goal']}</span> • Dep <span class="dep">%{m['p_away_1goal']}</span></div>
                         </div>
                         <div style="text-align:right;">
                             <div class="ring-badge {ring_cls}">
@@ -684,6 +787,8 @@ def live_four_board():
     # SAĞ PANEL: SEÇİLİ MAÇIN 1 GOL İHTİMALİ DETAYI
     with right_col:
         st.markdown('<div class="panel-card">', unsafe_allow_html=True)
+        sel_signal = selected_match["p_next_10"] >= threshold
+
         st.markdown(
             f"""
             <div class="detail-header-box">
@@ -693,7 +798,7 @@ def live_four_board():
                 <div class="detail-min">⏱️ {selected_match['minute_str']} Canlı</div>
             </div>
             <div class="signal-banner">
-                ⚡ Maç Sonu 1 Gol: %{selected_match['p_rest_match']} &nbsp;|&nbsp; Önümüzdeki 10 Dk: %{selected_match['p_next_10']}
+                {"🚨 SİNYAL AKTİF: Önümüzdeki 10 dk gol ihtimali %" + str(selected_match['p_next_10']) + " (Eşik: %" + str(threshold) + ")" if sel_signal else "⚡ Önümüzdeki 10 Dk: %" + str(selected_match['p_next_10']) + "  |  Maç Sonu: %" + str(selected_match['p_rest_match'])}
             </div>
             """,
             unsafe_allow_html=True
@@ -703,7 +808,7 @@ def live_four_board():
         with m1:
             with st.container(border=True):
                 st.metric("ÖNÜMÜZDEKİ 10 DK", f"%{selected_match['p_next_10']}")
-                st.caption(f"Dakika: {selected_match['minute_str']}")
+                st.caption("SİNYAL VERDİ" if sel_signal else f"Dakika: {selected_match['minute_str']}")
         with m2:
             with st.container(border=True):
                 st.metric("MAÇ SONUNA KADAR", f"%{selected_match['p_rest_match']}")
@@ -730,4 +835,4 @@ def live_four_board():
         st.markdown('</div>', unsafe_allow_html=True)
 
 
-live_four_board()
+live_four_board(signal_threshold, sound_enabled)
