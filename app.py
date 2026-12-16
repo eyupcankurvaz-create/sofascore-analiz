@@ -1,7 +1,6 @@
+
 import streamlit as st
-import streamlit.components.v1 as components
 import requests
-import math
 from datetime import datetime
 
 # =====================================================
@@ -9,378 +8,127 @@ from datetime import datetime
 # =====================================================
 
 st.set_page_config(
-    page_title="MATCH IQ — 10 Dk Gol Sinyalleri",
+    page_title="MATCH IQ",
     page_icon="⚽",
     layout="wide",
-    initial_sidebar_state="collapsed"
+    initial_sidebar_state="expanded"
 )
 
 # =====================================================
-# TASARIM (BÜYÜK YAZILAR + SİNYAL UYARISI + TEK EKRAN)
+# TASARIM
 # =====================================================
 
 st.markdown("""
 <style>
-.stApp, .stApp * {
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-}
-
 .stApp {
-    background: #0a0f18;
-    color: #e6edf7;
+    background:
+        radial-gradient(circle at 5% 5%, #173c60 0%, transparent 30%),
+        radial-gradient(circle at 95% 5%, #38245c 0%, transparent 30%),
+        linear-gradient(135deg,#0b1220,#111c31 55%,#101426);
+    color: #ffffff;
 }
 
 .block-container {
-    max-width: 1920px;
-    padding: 0.65rem 1.5rem 0.9rem !important;
+    max-width: 1800px;
+    padding: 2rem 2.5rem;
 }
 
 header[data-testid="stHeader"] {
-    display: none;
+    background: transparent;
 }
 
-.top-bar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 4px 0 8px;
-    border-bottom: 1px solid #1e2b40;
-    margin-bottom: 8px;
-    gap: 12px;
-    flex-wrap: wrap;
+section[data-testid="stSidebar"] {
+    background: linear-gradient(180deg,#14243c,#171a32);
+    border-right: 1px solid #334b70;
 }
 
-.brand-wrap {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    flex-wrap: wrap;
+h1,h2,h3,p,label {
+    color: #f4f7ff !important;
 }
 
-.brand-logo {
-    font-size: 32px !important;
-    font-weight: 950 !important;
-    letter-spacing: -0.5px;
-    color: #ffffff !important;
-}
-
-.brand-logo span {
-    color: #10b981 !important;
-}
-
-.live-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    background: rgba(16, 185, 129, 0.14);
-    color: #34d399 !important;
-    border: 1px solid rgba(16, 185, 129, 0.35);
-    padding: 4px 12px;
-    border-radius: 999px;
-    font-size: 15px !important;
-    font-weight: 800 !important;
-}
-
-.alert-banner {
-    background: linear-gradient(90deg, rgba(16, 185, 129, 0.22), rgba(245, 158, 11, 0.18));
-    border: 1.5px solid #10b981;
-    border-radius: 12px;
-    padding: 8px 14px;
-    margin-bottom: 8px;
-    color: #ffffff !important;
-    font-size: 18px !important;
-    font-weight: 900 !important;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    flex-wrap: wrap;
-}
-
-.alert-badge {
-    background: #10b981;
-    color: #061018 !important;
-    padding: 2px 10px;
-    border-radius: 999px;
-    font-size: 14px !important;
-    font-weight: 950 !important;
-    text-transform: uppercase;
-}
-
-.page-header {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 12px;
-    margin-bottom: 8px;
-    flex-wrap: wrap;
-}
-
-.page-title {
-    font-size: 34px !important;
-    font-weight: 950 !important;
-    color: #ffffff !important;
-    margin: 0 !important;
-    line-height: 1.15 !important;
-}
-
-.page-sub {
-    font-size: 16px !important;
-    color: #a4bad6 !important;
-    font-weight: 600 !important;
-}
-
-.panel-card {
-    background: #0f1623;
-    border: 1px solid #1f2e45;
-    border-radius: 16px;
-    padding: 11px 14px;
-}
-
-.panel-title {
-    font-size: 22px !important;
-    font-weight: 900 !important;
-    color: #ffffff !important;
-    margin-bottom: 5px;
-}
-
-.col-headers {
-    display: grid;
-    grid-template-columns: 2.2fr 0.6fr 1.6fr 1fr;
-    gap: 8px;
-    padding: 4px 10px;
-    font-size: 14px !important;
-    font-weight: 850 !important;
-    text-transform: uppercase;
-    letter-spacing: 0.4px;
-    color: #8ea6c7 !important;
-    border-bottom: 1px solid #1c283d;
-    margin-bottom: 6px;
-}
-
-.match-row-card {
-    border-radius: 12px;
-    padding: 6px 11px;
-    margin-bottom: 5px;
-}
-
-.match-row-meta {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-bottom: 2px;
-    flex-wrap: wrap;
-}
-
-.min-tag {
-    color: #34d399 !important;
-    font-weight: 950 !important;
-    font-size: 18px !important;
-}
-
-.league-tag {
-    color: #9cb2cf !important;
-    font-weight: 700 !important;
-    font-size: 15px !important;
-}
-
-.sig-tag {
-    background: rgba(16, 185, 129, 0.2);
-    color: #6ee7b7 !important;
-    border: 1px solid rgba(16, 185, 129, 0.5);
-    padding: 1px 9px;
-    border-radius: 999px;
-    font-size: 13px !important;
-    font-weight: 900 !important;
-}
-
-.team-line div {
-    font-size: 21px !important;
-    font-weight: 900 !important;
-    color: #ffffff !important;
-    line-height: 1.22 !important;
-}
-
-.score-box div {
-    font-size: 22px !important;
-    font-weight: 950 !important;
-    color: #ffffff !important;
-    text-align: center;
-    line-height: 1.22 !important;
-}
-
-.prob-pct-row div {
-    font-size: 18px !important;
-    font-weight: 900 !important;
-    color: #e2ecf8 !important;
-    line-height: 1.25 !important;
-}
-
-.prob-pct-row span.ev {
-    color: #34d399 !important;
-}
-
-.prob-pct-row span.dep {
-    color: #c4b5fd !important;
-}
-
-.ring-badge {
-    width: 66px;
-    height: 66px;
-    border-radius: 50%;
-    border: 5px solid #10b981;
-    background: rgba(16, 185, 129, 0.1);
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    margin-left: auto;
-}
-
-.ring-badge.mid {
-    border-color: #f59e0b;
-    background: rgba(245, 158, 11, 0.1);
-}
-
-.ring-badge.low {
-    border-color: #64748b;
-    background: rgba(100, 116, 139, 0.12);
-}
-
-.ring-num {
-    font-size: 19px !important;
-    font-weight: 950 !important;
-    color: #ffffff !important;
-    line-height: 1.05 !important;
-}
-
-.ring-lbl {
-    font-size: 12px !important;
-    font-weight: 850 !important;
-    color: #dce7f7 !important;
-    margin-top: 1px;
-}
-
-.detail-header-box {
-    background: linear-gradient(180deg, #132233 0%, #0e1522 100%);
-    border: 1px solid #223852;
-    border-radius: 14px;
-    padding: 11px 14px;
-    text-align: center;
-    margin-bottom: 8px;
-}
-
-.detail-league {
-    font-size: 15px !important;
-    font-weight: 800 !important;
-    color: #9cb2cf !important;
-    text-transform: uppercase;
-    letter-spacing: 0.7px;
-}
-
-.detail-teams {
-    font-size: 25px !important;
-    font-weight: 950 !important;
-    color: #ffffff !important;
-    margin-top: 3px;
-    line-height: 1.2 !important;
-}
-
-.detail-score {
-    font-size: 40px !important;
-    font-weight: 950 !important;
-    color: #ffffff !important;
-    margin: 3px 0 !important;
-    line-height: 1.1 !important;
+.brand {
+    font-size: 36px;
+    font-weight: 950;
     letter-spacing: 2px;
 }
 
-.detail-min {
-    display: inline-block;
-    background: rgba(16, 185, 129, 0.16);
-    color: #34d399 !important;
-    border: 1px solid rgba(16, 185, 129, 0.4);
-    padding: 2px 15px;
-    border-radius: 999px;
-    font-size: 18px !important;
-    font-weight: 950 !important;
+.brand span {
+    color: #39d6c4;
 }
 
-.signal-banner {
-    background: rgba(16, 185, 129, 0.14);
-    border: 1px solid rgba(16, 185, 129, 0.4);
-    color: #6ee7b7 !important;
-    border-radius: 11px;
-    padding: 8px 12px;
-    font-size: 18px !important;
-    font-weight: 900 !important;
-    text-align: center;
-    margin-bottom: 8px;
+.subtitle {
+    color: #8fa8ca;
+    font-size: 13px;
+    letter-spacing: 2px;
+}
+
+.section-heading {
+    font-size: 21px;
+    font-weight: 850;
+    margin: 25px 0 12px;
+    color: #e7efff;
 }
 
 div[data-testid="stVerticalBlockBorderWrapper"] {
-    background: #121a29;
-    border: 1px solid #25354f;
-    border-radius: 12px;
-    padding: 3px 8px !important;
+    background: linear-gradient(145deg,#1a2b45,#17243b);
+    border: 1px solid #344d70;
+    border-radius: 18px;
+    box-shadow: 0 8px 25px #0003;
 }
 
 div[data-testid="stMetric"] {
-    padding: 1px 0 !important;
+    padding: 8px 4px;
 }
 
-div[data-testid="stMetricLabel"] p,
 div[data-testid="stMetricLabel"] {
-    color: #b4c8e2 !important;
-    font-size: 16px !important;
-    font-weight: 900 !important;
+    color: #a9bfdc !important;
+    font-weight: 800;
 }
 
-div[data-testid="stMetricValue"] div,
 div[data-testid="stMetricValue"] {
     color: #ffffff !important;
-    font-size: 38px !important;
-    font-weight: 950 !important;
-    line-height: 1.1 !important;
+    font-weight: 900;
 }
 
-div[data-testid="stCaptionContainer"] p,
-div[data-testid="stCaptionContainer"] {
-    font-size: 15px !important;
-    font-weight: 700 !important;
-    color: #a9bed8 !important;
+div[data-testid="stSelectbox"] > div > div {
+    background: #233b5c;
+    border-color: #47688f;
+    color: white;
 }
 
-div[data-testid="stButton"] button,
-div[data-testid="stButton"] button p {
-    background: #15253b;
-    color: #ffffff !important;
-    font-size: 16px !important;
-    font-weight: 900 !important;
+div[data-testid="stSelectbox"] label {
+    color: #c8dcf7 !important;
+}
+
+div[data-testid="stAlert"] {
+    border-radius: 14px;
 }
 
 div[data-testid="stButton"] button {
-    border: 1px solid #2e4566;
-    border-radius: 9px;
-    padding: 0.22rem 0.6rem !important;
-    min-height: 2rem !important;
-    margin-bottom: 4px !important;
+    border-radius: 10px;
+    background: #1d456c;
+    color: white;
+    border: 1px solid #4d83b6;
 }
 
-div[data-testid="stButton"] button:hover {
-    background: #1c3657;
-    border-color: #10b981;
+.sidebar-info {
+    background: #203956;
+    border: 1px solid #42658b;
+    border-radius: 12px;
+    padding: 14px;
+    color: #dceaff;
+    font-size: 13px;
 }
 
-.footer-note {
+.footer-text {
+    color: #8da6c5;
     text-align: center;
-    color: #8ea6c7 !important;
-    font-size: 14px !important;
-    font-weight: 600 !important;
-    margin-top: 6px;
+    font-size: 12px;
+    padding: 20px 5px;
 }
 </style>
 """, unsafe_allow_html=True)
+
 
 # =====================================================
 # API BAĞLANTISI
@@ -389,12 +137,11 @@ div[data-testid="stButton"] button:hover {
 try:
     API_KEY = st.secrets["API_FOOTBALL_KEY"]
 except Exception:
-    st.error("API anahtarı bulunamadı. `.streamlit/secrets.toml` veya Streamlit Secrets içinde `API_FOOTBALL_KEY` tanımlı olmalı.")
+    st.error("API anahtarı bulunamadı. Streamlit Secrets ayarını kontrol et.")
     st.stop()
 
 BASE_URL = "https://v3.football.api-sports.io"
 HEADERS = {"x-apisports-key": API_KEY}
-MAX_STATS_SCAN = 12
 
 
 def api_request(endpoint, params=None):
@@ -408,431 +155,390 @@ def api_request(endpoint, params=None):
         response.raise_for_status()
         data = response.json()
 
-        errors = data.get("errors")
-        if errors:
-            if isinstance(errors, dict):
-                msg = "; ".join(f"{k}: {v}" for k, v in errors.items())
-            else:
-                msg = str(errors)
-            return [], msg
+        if data.get("errors"):
+            return []
 
-        return data.get("response", []), None
+        return data.get("response", [])
 
-    except requests.exceptions.RequestException as exc:
-        return [], f"Bağlantı hatası: {exc}"
+    except requests.exceptions.RequestException:
+        return []
 
 
-@st.cache_data(ttl=120, show_spinner=False)
+# =====================================================
+# ÖNBELLEK
+# =====================================================
+
+@st.cache_data(ttl=180, show_spinner=False)
 def get_live_matches():
     return api_request("/fixtures", {"live": "all"})
 
 
-@st.cache_data(ttl=120, show_spinner=False)
+@st.cache_data(ttl=60, show_spinner=False)
+def get_fixture(fixture_id):
+    return api_request("/fixtures", {"id": fixture_id})
+
+
+@st.cache_data(ttl=60, show_spinner=False)
 def get_fixture_stats(fixture_id):
-    rows, _ = api_request("/fixtures/statistics", {"fixture": fixture_id})
-    return rows
+    return api_request(
+        "/fixtures/statistics",
+        {"fixture": fixture_id}
+    )
 
 
 # =====================================================
-# 1 GOL İHTİMALİ MODELİ (HAM İSTATİSTİKLER GİZLİ)
+# ANALİZ HESAPLAMALARI
 # =====================================================
 
-def _get_stat(stats, name):
+def get_stat(stats, name):
     for item in stats:
         if item.get("type") == name:
             return item.get("value")
     return None
 
 
-def _number(value):
+def number(value):
     if value is None:
-        return 0.0
+        return 0
+
     if isinstance(value, str):
-        value = value.replace("%", "").strip()
+        value = value.replace("%", "")
+
     try:
         return float(value)
     except (ValueError, TypeError):
-        return 0.0
+        return 0
 
 
-def _sigmoid(x):
-    x = max(-20.0, min(20.0, x))
-    return 1.0 / (1.0 + math.exp(-x))
+def calculate_team(stats):
+    shots = number(get_stat(stats, "Total Shots"))
+    target = number(get_stat(stats, "Shots on Goal"))
+    corners = number(get_stat(stats, "Corner Kicks"))
+    possession = number(get_stat(stats, "Ball Possession"))
+    inside = number(get_stat(stats, "Shots insidebox"))
 
-
-def format_minute(elapsed, status_short):
-    if elapsed is not None:
-        return f"{elapsed}'"
-    if status_short:
-        return status_short
-    return "Canlı"
-
-
-def compute_team_goal_rate(stats, minute):
-    shots = _number(_get_stat(stats, "Total Shots"))
-    target = _number(_get_stat(stats, "Shots on Goal"))
-    inside = _number(_get_stat(stats, "Shots insidebox"))
-    corners = _number(_get_stat(stats, "Corner Kicks"))
-    possession = _number(_get_stat(stats, "Ball Possession"))
-
-    eff_min = max(1.0, float(minute))
-    attack_index = (
-        (target * 4.2)
-        + (inside * 2.6)
-        + (shots * 1.2)
-        + (corners * 0.9)
-        + (max(0.0, possession - 50.0) * 0.08)
-    ) / eff_min
-
-    return 0.008 + (_sigmoid((attack_index - 1.4) * 1.6) * 0.032)
-
-
-def prob_at_least_one_goal(lambda_rate, horizon_minutes):
-    if horizon_minutes <= 0:
-        return 0.0
-    lam = max(0.0, lambda_rate * horizon_minutes)
-    p = 1.0 - math.exp(-lam)
-    return round(min(99.0, max(1.0, p * 100.0)), 1)
-
-
-def level_meta(pct):
-    if pct >= 65.0:
-        return "Yüksek", ""
-    elif pct >= 40.0:
-        return "Orta", "mid"
-    return "Düşük", "low"
-
-
-def play_signal_sound(signature):
-    """Yeni bir sinyal seti oluştuğunda kısa bip uyarısı çalar."""
-    if not signature:
-        return
-    components.html(
-        f"""
-        <script>
-        (function() {{
-            const sig = "{signature}";
-            if (window.__lastMatchIqSignal === sig) return;
-            window.__lastMatchIqSignal = sig;
-            try {{
-                const ctx = new (window.AudioContext || window.webkitAudioContext)();
-                const osc = ctx.createOscillator();
-                const gain = ctx.createGain();
-                osc.type = "triangle";
-                osc.frequency.setValueAtTime(880, ctx.currentTime);
-                gain.gain.setValueAtTime(0.12, ctx.currentTime);
-                osc.connect(gain);
-                gain.connect(ctx.destination);
-                osc.start();
-                osc.stop(ctx.currentTime + 0.18);
-            }} catch (e) {{}}
-        }})();
-        </script>
-        """,
-        height=0,
+    pressure = (
+        shots * 2
+        + target * 4
+        + corners * 2
+        + possession * 0.15
+        + inside
     )
 
+    threat = (
+        target * 5
+        + inside * 3
+        + shots * 1.5
+        + corners
+    )
 
-def analyze_match(match, stats=None):
+    return pressure, threat
+
+
+def comparison(a, b, home, away):
+    total = a + b
+
+    if total == 0:
+        return "Yeterli veri yok"
+
+    if abs(a - b) / total < 0.10:
+        return "İki takım dengede"
+
+    return f"{home if a > b else away} daha baskılı"
+
+
+def threat_comparison(a, b, home, away):
+    total = a + b
+
+    if total == 0:
+        return "Henüz yeterli veri yok"
+
+    if abs(a - b) / total < 0.10:
+        return "Gol tehdidi dengeli"
+
+    return f"{home if a > b else away} daha tehlikeli"
+
+
+def goal_level(value):
+    if value < 15:
+        return "DÜŞÜK"
+    elif value < 30:
+        return "ORTA"
+    return "YÜKSEK"
+
+
+def first_half_level(ht, at, minute, goals):
+    if minute >= 45:
+        return "İLK YARI TAMAMLANDI"
+
+    remaining = max(0, 45 - minute)
+    value = (ht + at) * remaining / 45
+
+    if goals > 0:
+        value += 5
+
+    return goal_level(value)
+
+
+def second_half_level(ht, at, minute):
+    if minute >= 90:
+        return "MAÇ TAMAMLANDI"
+
+    remaining = max(0, 90 - minute)
+    value = (ht + at) * remaining / 90
+
+    return goal_level(value)
+
+
+# =====================================================
+# SOL MENÜ
+# =====================================================
+
+st.sidebar.markdown(
+    '<div class="brand">MATCH <span>IQ</span></div>',
+    unsafe_allow_html=True
+)
+
+st.sidebar.caption("LIVE FOOTBALL INTELLIGENCE")
+st.sidebar.markdown("---")
+
+live_matches = get_live_matches()
+
+if not live_matches:
+    st.title("⚽ MATCH IQ")
+    st.warning("Şu anda canlı maç bulunamadı veya API verisi alınamadı.")
+    st.stop()
+
+match_map = {
+    match["fixture"]["id"]: match
+    for match in live_matches
+}
+
+available_ids = list(match_map.keys())
+
+if "selected_fixture_id" not in st.session_state:
+    st.session_state.selected_fixture_id = available_ids[0]
+
+if st.session_state.selected_fixture_id not in match_map:
+    st.session_state.selected_fixture_id = available_ids[0]
+
+
+def match_label(match_id):
+    match = match_map[match_id]
+    home = match["teams"]["home"]["name"]
+    away = match["teams"]["away"]["name"]
+    return f"{home} - {away}"
+
+
+st.sidebar.markdown("### 🟢 CANLI MAÇLAR")
+
+st.sidebar.markdown(
+    f"""
+    <div class="sidebar-info">
+        🟢 Şu anda <b>{len(live_matches)}</b> canlı maç listeleniyor.
+    </div>
+    """,
+    unsafe_allow_html=True
+)
+
+selected_id = st.sidebar.selectbox(
+    "Analiz edilecek maçı seç",
+    options=available_ids,
+    index=available_ids.index(
+        st.session_state.selected_fixture_id
+    ),
+    format_func=match_label,
+    key="match_selector"
+)
+
+st.session_state.selected_fixture_id = selected_id
+
+st.sidebar.markdown("---")
+st.sidebar.info(
+    "Seçtiğin maç otomatik analiz edilir. "
+    "Maç seçimin korunur."
+)
+
+
+# =====================================================
+# ANA EKRAN
+# =====================================================
+
+st.markdown(
+    '<div class="brand">MATCH <span>IQ</span></div>',
+    unsafe_allow_html=True
+)
+
+st.markdown(
+    '<div class="subtitle">LIVE MATCH CENTER • FOOTBALL ANALYTICS</div>',
+    unsafe_allow_html=True
+)
+
+
+# =====================================================
+# ANALİZ PANELİ
+# =====================================================
+
+@st.fragment(run_every=60)
+def match_dashboard(fixture_id):
+
+    match_data = get_fixture(fixture_id)
+
+    if not match_data:
+        st.warning("Maç bilgisi alınamadı.")
+        return
+
+    match = match_data[0]
+
     teams = match["teams"]
     goals = match["goals"]
 
     home = teams["home"]["name"]
     away = teams["away"]["name"]
-    home_id = teams["home"]["id"]
-    away_id = teams["away"]["id"]
 
     hg = goals["home"] if goals["home"] is not None else 0
     ag = goals["away"] if goals["away"] is not None else 0
 
     elapsed = match["fixture"]["status"].get("elapsed")
     minute = elapsed if elapsed is not None else 0
-    status_short = str(match["fixture"]["status"].get("short", ""))
-    minute_str = format_minute(elapsed, status_short)
 
-    rem_match = max(0, 90 - minute)
-    rem_half = max(0, 45 - minute) if minute < 45 else 0
+    stats = get_fixture_stats(fixture_id)
 
-    home_stats, away_stats = [], []
-    if stats and len(stats) >= 2:
-        stats_map = {
-            item.get("team", {}).get("id"): item.get("statistics", [])
-            for item in stats
-        }
-        home_stats = stats_map.get(home_id, [])
-        away_stats = stats_map.get(away_id, [])
+    # SKOR
 
-    if home_stats and away_stats:
-        home_rate = compute_team_goal_rate(home_stats, minute)
-        away_rate = compute_team_goal_rate(away_stats, minute)
+    st.markdown('<div class="section-heading">🏟️ CANLI SKOR</div>',
+                unsafe_allow_html=True)
+
+    score_col1, score_col2, score_col3 = st.columns([1, 1, 1])
+
+    with score_col1:
+        st.container(border=True).metric("EV SAHİBİ", home)
+
+    with score_col2:
+        st.container(border=True).metric("SKOR", f"{hg} - {ag}")
+
+    with score_col3:
+        st.container(border=True).metric(
+            "DEPLASMAN",
+            away
+        )
+
+    if elapsed is not None:
+        st.caption(f"⏱️ Maç dakikası: {elapsed}'")
     else:
-        base = 0.015 if minute >= 60 else 0.012
-        home_rate = base
-        away_rate = base * 0.92
+        st.caption("Maç durumu: " + str(match["fixture"]["status"]["short"]))
 
-    combined_rate = home_rate + away_rate
+    # İSTATİSTİKLER
 
-    p_next_10 = prob_at_least_one_goal(combined_rate, min(10, rem_match))
-    p_rest_match = prob_at_least_one_goal(combined_rate, rem_match)
-    p_rest_half = prob_at_least_one_goal(combined_rate, rem_half) if minute < 45 else 0.0
-    p_home_1goal = prob_at_least_one_goal(home_rate, rem_match)
-    p_away_1goal = prob_at_least_one_goal(away_rate, rem_match)
+    if len(stats) < 2:
+        st.info("Bu maç için henüz yeterli analiz verisi bulunmuyor.")
+        return
 
-    rank_score = (p_rest_match * 0.65) + (p_next_10 * 0.35)
+    home_id = teams["home"]["id"]
+    away_id = teams["away"]["id"]
 
-    return {
-        "fixture_id": match["fixture"]["id"],
-        "league": match.get("league", {}).get("name", ""),
-        "home": home,
-        "away": away,
-        "hg": hg,
-        "ag": ag,
-        "minute": minute,
-        "minute_str": minute_str,
-        "rem_match": rem_match,
-        "p_next_10": p_next_10,
-        "p_rest_match": p_rest_match,
-        "p_rest_half": p_rest_half,
-        "p_home_1goal": p_home_1goal,
-        "p_away_1goal": p_away_1goal,
-        "rank_score": rank_score,
+    stats_map = {
+        item.get("team", {}).get("id"): item.get("statistics", [])
+        for item in stats
     }
 
+    home_stats = stats_map.get(home_id, [])
+    away_stats = stats_map.get(away_id, [])
 
-def get_top_4_matches(live_matches_list):
-    active_candidates = []
-    for m in live_matches_list:
-        elapsed = m.get("fixture", {}).get("status", {}).get("elapsed")
-        minute = elapsed if elapsed is not None else 0
-        if (90 - minute) > 0:
-            active_candidates.append(m)
+    if not home_stats or not away_stats:
+        st.info("Takım istatistikleri henüz hazır değil.")
+        return
 
-    analyzed_list = []
-    for m_obj in active_candidates[:MAX_STATS_SCAN]:
-        fid = m_obj["fixture"]["id"]
-        s_list = get_fixture_stats(fid)
-        item = analyze_match(m_obj, s_list)
-        if item:
-            analyzed_list.append(item)
+    hp, ht = calculate_team(home_stats)
+    ap, at = calculate_team(away_stats)
 
-    analyzed_list.sort(key=lambda x: x["rank_score"], reverse=True)
-    return analyzed_list[:4]
+    # BASKI VE TEHDİT
 
+    st.markdown(
+        '<div class="section-heading">📊 CANLI MAÇ ANALİZİ</div>',
+        unsafe_allow_html=True
+    )
 
-# =====================================================
-# ÜST BAR & SİNYAL AYARI
-# =====================================================
+    col1, col2 = st.columns(2)
 
-live_matches, api_error = get_live_matches()
+    with col1:
+        with st.container(border=True):
+            st.markdown("### 🟦 BASKI ANALİZİ")
+            st.subheader(comparison(hp, ap, home, away))
+            st.caption("Takımların oyun baskısı karşılaştırması")
 
-if api_error:
-    st.title("⚽ MATCH IQ")
-    st.error(f"API Hatası: {api_error}")
-    st.stop()
+    with col2:
+        with st.container(border=True):
+            st.markdown("### 🟪 GOL TEHDİDİ")
+            st.subheader(threat_comparison(ht, at, home, away))
+            st.caption("Hücum istatistiklerinden hesaplanan tehdit")
 
-if not live_matches:
-    st.title("⚽ MATCH IQ")
-    st.warning("Şu anda canlı maç bulunamadı.")
-    st.stop()
+    # GOL BEKLENTİSİ
 
-top_4 = get_top_4_matches(live_matches)
+    st.markdown(
+        '<div class="section-heading">⚽ GOL BEKLENTİSİ</div>',
+        unsafe_allow_html=True
+    )
 
-if not top_4:
-    st.title("⚽ MATCH IQ")
-    st.warning("Şu anda 1 gol ihtimali hesaplanacak uygun canlı maç bulunamadı.")
-    st.stop()
+    first = first_half_level(ht, at, minute, hg + ag)
+    second = second_half_level(ht, at, minute)
+    total = goal_level(ht + at)
 
-if "selected_fixture_id" not in st.session_state:
-    st.session_state.selected_fixture_id = top_4[0]["fixture_id"]
+    c1, c2, c3 = st.columns(3)
 
-top_ids = [m["fixture_id"] for m in top_4]
-if st.session_state.selected_fixture_id not in top_ids:
-    st.session_state.selected_fixture_id = top_4[0]["fixture_id"]
+    with c1:
+        with st.container(border=True):
+            st.markdown("### 🟠 İLK YARI")
+            st.metric("GOL TEHDİDİ", first)
 
-st.markdown(
-    f"""
-    <div class="top-bar">
-        <div class="brand-wrap">
-            <div class="brand-logo">MATCH <span>IQ</span></div>
-            <div class="live-pill">● Canlı • {len(live_matches)} canlı maç • En yüksek 4 ihtimal</div>
+    with c2:
+        with st.container(border=True):
+            st.markdown("### 🟢 İKİNCİ YARI")
+            st.metric("GOL TEHDİDİ", second)
+
+    with c3:
+        with st.container(border=True):
+            st.markdown("### 🟡 GENEL MAÇ")
+            st.metric("GENEL SEVİYE", total)
+
+    # TAKIM BAZLI TEHDİT
+
+    st.markdown(
+        '<div class="section-heading">🎯 TAKIM BAZLI GOL TEHDİDİ</div>',
+        unsafe_allow_html=True
+    )
+
+    c4, c5 = st.columns(2)
+
+    with c4:
+        with st.container(border=True):
+            st.markdown("### 🏠 EV SAHİBİ")
+            st.subheader(home)
+            st.metric("GOL TEHDİDİ", goal_level(ht))
+
+    with c5:
+        with st.container(border=True):
+            st.markdown("### ✈️ DEPLASMAN")
+            st.subheader(away)
+            st.metric("GOL TEHDİDİ", goal_level(at))
+
+    # ALT BİLGİ
+
+    st.markdown("---")
+
+    st.markdown(
+        f"""
+        <div class="footer-text">
+            MATCH IQ • SON GÜNCELLEME: {datetime.now().strftime("%H:%M:%S")}
+            <br><br>
+            Otomatik yenileme: 60 saniye
+            <br>
+            Analiz seviyeleri istatistik temelli yaklaşık değerlendirmelerdir.
+            Gerçek xG veya kesin gol olasılığı değildir.
         </div>
-        <div class="league-tag">{datetime.now().strftime("%H:%M")} TSI</div>
-    </div>
-    """,
-    unsafe_allow_html=True
-)
-
-ctrl_l, ctrl_m, ctrl_r = st.columns([4, 4, 4])
-with ctrl_l:
-    st.markdown('<h1 class="page-title">1 Gol Olma İhtimali</h1>', unsafe_allow_html=True)
-with ctrl_m:
-    signal_threshold = st.slider(
-        "10 Dk Gol Sinyal Eşiği (%)",
-        min_value=20,
-        max_value=80,
-        value=45,
-        step=5,
-    )
-with ctrl_r:
-    sound_enabled = st.toggle("🔊 Sinyal Ses Uyarısı", value=True)
-
-# =====================================================
-# İKİ KOLONLU DÜZEN + SİNYAL UYARISI
-# =====================================================
-
-@st.fragment(run_every=60)
-def live_four_board(threshold, sound_on):
-    fresh_matches, fresh_err = get_live_matches()
-    if fresh_err:
-        st.error(f"Güncelleme hatası: {fresh_err}")
-        return
-
-    current_top4 = get_top_4_matches(fresh_matches)
-    if not current_top4:
-        st.info("Canlı maç verisi güncelleniyor...")
-        return
-
-    high_10_matches = [m for m in current_top4 if m["p_next_10"] >= threshold]
-
-    if high_10_matches:
-        summary_items = [
-            f"{m['home']} - {m['away']} ({m['minute_str']} • %{m['p_next_10']})"
-            for m in high_10_matches
-        ]
-        sig_text = "  |  ".join(summary_items)
-        st.markdown(
-            f"""
-            <div class="alert-banner">
-                <div>🚨 ÖNÜMÜZDEKİ 10 DK GOL SİNYALİ (≥ %{threshold}): {sig_text}</div>
-                <div class="alert-badge">{len(high_10_matches)} SİNYAL</div>
-            </div>
-            """,
-            unsafe_allow_html=True
-        )
-        if sound_on:
-            play_signal_sound(f"{threshold}:{sig_text}")
-
-    selected_id = st.session_state.selected_fixture_id
-    selected_match = next(
-        (m for m in current_top4 if m["fixture_id"] == selected_id),
-        current_top4[0]
+        """,
+        unsafe_allow_html=True
     )
 
-    left_col, right_col = st.columns([7, 5], gap="medium")
 
-    # SOL PANEL: 1 GOL İHTİMALİ EN YÜKSEK 4 MAÇ
-    with left_col:
-        st.markdown('<div class="panel-card">', unsafe_allow_html=True)
-        st.markdown('<div class="panel-title">En Yüksek 4 Canlı Maç</div>', unsafe_allow_html=True)
-        st.markdown(
-            """
-            <div class="col-headers">
-                <div>Karşılaşma & Dakika</div>
-                <div style="text-align:center;">Skor</div>
-                <div>10 Dk / Takım</div>
-                <div style="text-align:right;">Maç Sonu</div>
-            </div>
-            """,
-            unsafe_allow_html=True
-        )
-
-        for idx, m in enumerate(current_top4):
-            lvl_text, ring_cls = level_meta(m["p_rest_match"])
-            is_sel = m["fixture_id"] == selected_match["fixture_id"]
-            is_signal = m["p_next_10"] >= threshold
-            border_color = "#10b981" if (is_signal or is_sel) else "#1e2a3d"
-            bg_color = "#132638" if is_signal else ("#142234" if is_sel else "#0c121d")
-            sig_badge = '<span class="sig-tag">⚡ 10 DK SİNYAL</span>' if is_signal else ""
-
-            st.markdown(
-                f"""
-                <div class="match-row-card" style="background:{bg_color}; border:1.5px solid {border_color};">
-                    <div class="match-row-meta">
-                        <span class="min-tag">#{idx + 1} • {m['minute_str']}</span>
-                        <span class="league-tag">{m['league']}</span>
-                        {sig_badge}
-                    </div>
-                    <div style="display:grid; grid-template-columns:2.2fr 0.6fr 1.6fr 1fr; align-items:center; gap:8px;">
-                        <div class="team-line">
-                            <div>{m['home']}</div>
-                            <div>{m['away']}</div>
-                        </div>
-                        <div class="score-box">
-                            <div>{m['hg']}</div>
-                            <div>{m['ag']}</div>
-                        </div>
-                        <div class="prob-pct-row">
-                            <div>10 Dk: <span class="ev">%{m['p_next_10']}</span></div>
-                            <div>Ev <span class="ev">%{m['p_home_1goal']}</span> • Dep <span class="dep">%{m['p_away_1goal']}</span></div>
-                        </div>
-                        <div style="text-align:right;">
-                            <div class="ring-badge {ring_cls}">
-                                <div class="ring-num">%{m['p_rest_match']}</div>
-                                <div class="ring-lbl">{lvl_text}</div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-                """,
-                unsafe_allow_html=True
-            )
-
-            btn_label = "✓ Seçili Maç" if is_sel else f"#{idx + 1} Maçı İncele ({m['minute_str']})"
-            if st.button(btn_label, key=f"sel_{m['fixture_id']}", use_container_width=True):
-                st.session_state.selected_fixture_id = m["fixture_id"]
-                st.rerun(scope="fragment")
-
-        st.markdown('</div>', unsafe_allow_html=True)
-
-    # SAĞ PANEL: SEÇİLİ MAÇIN 1 GOL İHTİMALİ DETAYI
-    with right_col:
-        st.markdown('<div class="panel-card">', unsafe_allow_html=True)
-        sel_signal = selected_match["p_next_10"] >= threshold
-
-        st.markdown(
-            f"""
-            <div class="detail-header-box">
-                <div class="detail-league">{selected_match['league']}</div>
-                <div class="detail-teams">{selected_match['home']} &nbsp;vs&nbsp; {selected_match['away']}</div>
-                <div class="detail-score">{selected_match['hg']} : {selected_match['ag']}</div>
-                <div class="detail-min">⏱️ {selected_match['minute_str']} Canlı</div>
-            </div>
-            <div class="signal-banner">
-                {"🚨 SİNYAL AKTİF: Önümüzdeki 10 dk gol ihtimali %" + str(selected_match['p_next_10']) + " (Eşik: %" + str(threshold) + ")" if sel_signal else "⚡ Önümüzdeki 10 Dk: %" + str(selected_match['p_next_10']) + "  |  Maç Sonu: %" + str(selected_match['p_rest_match'])}
-            </div>
-            """,
-            unsafe_allow_html=True
-        )
-
-        m1, m2 = st.columns(2)
-        with m1:
-            with st.container(border=True):
-                st.metric("ÖNÜMÜZDEKİ 10 DK", f"%{selected_match['p_next_10']}")
-                st.caption("SİNYAL VERDİ" if sel_signal else f"Dakika: {selected_match['minute_str']}")
-        with m2:
-            with st.container(border=True):
-                st.metric("MAÇ SONUNA KADAR", f"%{selected_match['p_rest_match']}")
-                st.caption(f"Kalan: {selected_match['rem_match']} dk")
-
-        t1, t2 = st.columns(2)
-        with t1:
-            with st.container(border=True):
-                st.metric("EV SAHİBİ 1 GOL", f"%{selected_match['p_home_1goal']}")
-                st.caption(selected_match["home"])
-        with t2:
-            with st.container(border=True):
-                st.metric("DEPLASMAN 1 GOL", f"%{selected_match['p_away_1goal']}")
-                st.caption(selected_match["away"])
-
-        st.markdown(
-            f"""
-            <div class="footer-note">
-                Güncelleme: {datetime.now().strftime("%H:%M:%S")} • 60 sn otomatik yenileme
-            </div>
-            """,
-            unsafe_allow_html=True
-        )
-        st.markdown('</div>', unsafe_allow_html=True)
-
-
-live_four_board(signal_threshold, sound_enabled)
+match_dashboard(st.session_state.selected_fixture_id)
