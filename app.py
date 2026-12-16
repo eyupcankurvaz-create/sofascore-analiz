@@ -15,68 +15,67 @@ st.set_page_config(
 )
 
 # =====================================================
-# TASARIM (BÜYÜK YAZILAR + TEK EKRANA SIĞAN KOMPAKT DÜZEN)
+# TASARIM (BELİRGİN BÜYÜK YAZILAR + TEK EKRANA SIĞAN DÜZEN)
 # =====================================================
 
 st.markdown("""
 <style>
+.stApp, .stApp * {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
 .stApp {
     background: #0a0f18;
     color: #e6edf7;
-    font-size: 17px;
 }
 
 .block-container {
-    max-width: 1850px;
-    padding: 0.9rem 1.8rem 1.2rem !important;
+    max-width: 1920px;
+    padding: 0.7rem 1.6rem 1rem !important;
 }
 
 header[data-testid="stHeader"] {
     display: none;
 }
 
-h1, h2, h3, p, label, .stMarkdown, .stCaption {
-    color: #e6edf7 !important;
-}
-
 .top-bar {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 4px 0 10px;
-    border-bottom: 1px solid #1a2436;
-    margin-bottom: 10px;
+    padding: 4px 0 8px;
+    border-bottom: 1px solid #1e2b40;
+    margin-bottom: 8px;
 }
 
 .brand-wrap {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 14px;
     flex-wrap: wrap;
 }
 
 .brand-logo {
-    font-size: 28px;
-    font-weight: 950;
+    font-size: 34px !important;
+    font-weight: 950 !important;
     letter-spacing: -0.5px;
-    color: #ffffff;
+    color: #ffffff !important;
 }
 
 .brand-logo span {
-    color: #10b981;
+    color: #10b981 !important;
 }
 
 .live-pill {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    background: rgba(16, 185, 129, 0.12);
-    color: #34d399;
-    border: 1px solid rgba(16, 185, 129, 0.3);
-    padding: 4px 12px;
+    background: rgba(16, 185, 129, 0.14);
+    color: #34d399 !important;
+    border: 1px solid rgba(16, 185, 129, 0.35);
+    padding: 4px 14px;
     border-radius: 999px;
-    font-size: 14px;
-    font-weight: 700;
+    font-size: 16px !important;
+    font-weight: 800 !important;
 }
 
 .page-header {
@@ -84,113 +83,113 @@ h1, h2, h3, p, label, .stMarkdown, .stCaption {
     align-items: baseline;
     justify-content: space-between;
     gap: 12px;
-    margin-bottom: 12px;
+    margin-bottom: 10px;
     flex-wrap: wrap;
 }
 
 .page-title {
-    font-size: 32px;
-    font-weight: 950;
-    color: #ffffff;
-    margin: 0;
-    line-height: 1.15;
+    font-size: 38px !important;
+    font-weight: 950 !important;
+    color: #ffffff !important;
+    margin: 0 !important;
+    line-height: 1.15 !important;
 }
 
 .page-sub {
-    font-size: 15px;
-    color: #93a8c4 !important;
-    font-weight: 500;
+    font-size: 17px !important;
+    color: #a4bad6 !important;
+    font-weight: 600 !important;
 }
 
 .panel-card {
     background: #0f1623;
-    border: 1px solid #1d293d;
+    border: 1px solid #1f2e45;
     border-radius: 16px;
-    padding: 14px 16px;
+    padding: 12px 14px;
 }
 
 .panel-title {
-    font-size: 20px;
-    font-weight: 900;
-    color: #ffffff;
-    margin-bottom: 8px;
+    font-size: 23px !important;
+    font-weight: 900 !important;
+    color: #ffffff !important;
+    margin-bottom: 6px;
 }
 
 .col-headers {
     display: grid;
     grid-template-columns: 2.3fr 0.6fr 1.5fr 1fr;
     gap: 8px;
-    padding: 6px 12px;
-    font-size: 13px;
-    font-weight: 800;
+    padding: 5px 10px;
+    font-size: 15px !important;
+    font-weight: 850 !important;
     text-transform: uppercase;
-    letter-spacing: 0.5px;
-    color: #7990b0;
-    border-bottom: 1px solid #1a2436;
-    margin-bottom: 8px;
+    letter-spacing: 0.4px;
+    color: #8ea6c7 !important;
+    border-bottom: 1px solid #1c283d;
+    margin-bottom: 6px;
 }
 
 .match-row-card {
     border-radius: 12px;
-    padding: 9px 12px;
-    margin-bottom: 6px;
+    padding: 7px 12px;
+    margin-bottom: 5px;
 }
 
 .match-row-meta {
     display: flex;
     align-items: center;
     gap: 10px;
-    margin-bottom: 3px;
+    margin-bottom: 2px;
 }
 
 .min-tag {
-    color: #34d399;
-    font-weight: 900;
-    font-size: 16px;
+    color: #34d399 !important;
+    font-weight: 950 !important;
+    font-size: 19px !important;
 }
 
 .league-tag {
-    color: #879db8;
-    font-weight: 600;
-    font-size: 14px;
+    color: #9cb2cf !important;
+    font-weight: 700 !important;
+    font-size: 16px !important;
 }
 
-.team-line {
-    font-size: 19px;
-    font-weight: 850;
-    color: #ffffff;
-    line-height: 1.3;
+.team-line div {
+    font-size: 22px !important;
+    font-weight: 900 !important;
+    color: #ffffff !important;
+    line-height: 1.25 !important;
 }
 
-.score-box {
-    font-size: 21px;
-    font-weight: 950;
-    color: #ffffff;
+.score-box div {
+    font-size: 23px !important;
+    font-weight: 950 !important;
+    color: #ffffff !important;
     text-align: center;
-    line-height: 1.3;
+    line-height: 1.25 !important;
 }
 
-.prob-pct-row {
-    font-size: 16px;
-    font-weight: 850;
-    color: #d6e2f2;
-    line-height: 1.3;
+.prob-pct-row div {
+    font-size: 19px !important;
+    font-weight: 900 !important;
+    color: #e2ecf8 !important;
+    line-height: 1.25 !important;
 }
 
 .prob-pct-row span.ev {
-    color: #34d399;
+    color: #34d399 !important;
 }
 
 .prob-pct-row span.dep {
-    color: #b794f4;
+    color: #c4b5fd !important;
 }
 
 .ring-badge {
-    width: 62px;
-    height: 62px;
+    width: 68px;
+    height: 68px;
     border-radius: 50%;
     border: 5px solid #10b981;
-    background: rgba(16, 185, 129, 0.08);
+    background: rgba(16, 185, 129, 0.1);
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -200,131 +199,145 @@ h1, h2, h3, p, label, .stMarkdown, .stCaption {
 
 .ring-badge.mid {
     border-color: #f59e0b;
-    background: rgba(245, 158, 11, 0.08);
+    background: rgba(245, 158, 11, 0.1);
 }
 
 .ring-badge.low {
     border-color: #64748b;
-    background: rgba(100, 116, 139, 0.1);
+    background: rgba(100, 116, 139, 0.12);
 }
 
 .ring-num {
-    font-size: 17px;
-    font-weight: 950;
-    color: #ffffff;
-    line-height: 1.05;
+    font-size: 20px !important;
+    font-weight: 950 !important;
+    color: #ffffff !important;
+    line-height: 1.05 !important;
 }
 
 .ring-lbl {
-    font-size: 11px;
-    font-weight: 800;
-    color: #cbd8eb;
+    font-size: 13px !important;
+    font-weight: 850 !important;
+    color: #dce7f7 !important;
     margin-top: 1px;
 }
 
 .detail-header-box {
     background: linear-gradient(180deg, #132233 0%, #0e1522 100%);
-    border: 1px solid #1f334a;
+    border: 1px solid #223852;
     border-radius: 14px;
-    padding: 14px 16px;
+    padding: 12px 14px;
     text-align: center;
-    margin-bottom: 10px;
+    margin-bottom: 8px;
 }
 
 .detail-league {
-    font-size: 14px;
-    font-weight: 750;
-    color: #93a8c4;
+    font-size: 16px !important;
+    font-weight: 800 !important;
+    color: #9cb2cf !important;
     text-transform: uppercase;
-    letter-spacing: 0.8px;
+    letter-spacing: 0.7px;
 }
 
 .detail-teams {
-    font-size: 23px;
-    font-weight: 950;
-    color: #ffffff;
-    margin-top: 6px;
-    line-height: 1.25;
+    font-size: 26px !important;
+    font-weight: 950 !important;
+    color: #ffffff !important;
+    margin-top: 4px;
+    line-height: 1.2 !important;
 }
 
 .detail-score {
-    font-size: 38px;
-    font-weight: 950;
-    color: #ffffff;
-    margin: 4px 0;
-    line-height: 1.15;
+    font-size: 42px !important;
+    font-weight: 950 !important;
+    color: #ffffff !important;
+    margin: 4px 0 !important;
+    line-height: 1.1 !important;
     letter-spacing: 2px;
 }
 
 .detail-min {
     display: inline-block;
-    background: rgba(16, 185, 129, 0.15);
-    color: #34d399;
-    border: 1px solid rgba(16, 185, 129, 0.35);
-    padding: 3px 14px;
+    background: rgba(16, 185, 129, 0.16);
+    color: #34d399 !important;
+    border: 1px solid rgba(16, 185, 129, 0.4);
+    padding: 3px 16px;
     border-radius: 999px;
-    font-size: 16px;
-    font-weight: 900;
+    font-size: 19px !important;
+    font-weight: 950 !important;
 }
 
 .signal-banner {
-    background: rgba(16, 185, 129, 0.1);
-    border: 1px solid rgba(16, 185, 129, 0.28);
-    color: #6ee7b7;
+    background: rgba(16, 185, 129, 0.12);
+    border: 1px solid rgba(16, 185, 129, 0.32);
+    color: #6ee7b7 !important;
     border-radius: 11px;
-    padding: 9px 14px;
-    font-size: 16px;
-    font-weight: 800;
+    padding: 8px 12px;
+    font-size: 18px !important;
+    font-weight: 850 !important;
     text-align: center;
-    margin-bottom: 10px;
+    margin-bottom: 8px;
 }
 
 div[data-testid="stVerticalBlockBorderWrapper"] {
     background: #121a29;
-    border: 1px solid #223047;
+    border: 1px solid #25354f;
     border-radius: 12px;
-    padding: 4px 8px !important;
+    padding: 3px 8px !important;
 }
 
 div[data-testid="stMetric"] {
-    padding: 2px 0 !important;
+    padding: 1px 0 !important;
 }
 
+div[data-testid="stMetricLabel"] p,
 div[data-testid="stMetricLabel"] {
-    color: #a4bad6 !important;
-    font-size: 14px !important;
-    font-weight: 850;
+    color: #b4c8e2 !important;
+    font-size: 16px !important;
+    font-weight: 900 !important;
 }
 
+div[data-testid="stMetricValue"] div,
 div[data-testid="stMetricValue"] {
     color: #ffffff !important;
-    font-size: 34px !important;
-    font-weight: 950;
-    line-height: 1.15 !important;
+    font-size: 40px !important;
+    font-weight: 950 !important;
+    line-height: 1.1 !important;
+}
+
+div[data-testid="stCaptionContainer"] p,
+div[data-testid="stCaptionContainer"] {
+    font-size: 16px !important;
+    font-weight: 700 !important;
+    color: #a9bed8 !important;
+}
+
+div[data-testid="stButton"] button,
+div[data-testid="stButton"] button p {
+    background: #15253b;
+    color: #ffffff !important;
+    font-size: 17px !important;
+    font-weight: 900 !important;
 }
 
 div[data-testid="stButton"] button {
-    background: #142236;
-    color: #ffffff;
-    border: 1px solid #2b405e;
+    border: 1px solid #2e4566;
     border-radius: 9px;
-    font-size: 15px;
-    font-weight: 850;
-    padding: 0.32rem 0.75rem !important;
-    min-height: 2.2rem !important;
-    margin-bottom: 6px !important;
+    padding: 0.25rem 0.65rem !important;
+    min-height: 2.1rem !important;
+    margin-bottom: 5px !important;
 }
 
 div[data-testid="stButton"] button:hover {
-    background: #1a314d;
+    background: #1c3657;
     border-color: #10b981;
 }
 
 .footer-note {
     text-align: center;
-    color: #7c92b0;
-    font-size: 13px;
-    margin-top: 8px;
+    color: #8ea6c7 !important;
+    font-size: 15px !important;
+    font-weight: 600 !important;
+    margin-top: 6px;
 }
 </style>
 """, unsafe_allow_html=True)
