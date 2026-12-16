@@ -1,6 +1,7 @@
 
 import streamlit as st
 import requests
+import time
 from datetime import datetime
 
 # =====================================================
@@ -126,6 +127,15 @@ div[data-testid="stButton"] button {
     font-size: 12px;
     padding: 20px 5px;
 }
+
+.timer-display {
+    font-size: 27px;
+    font-weight: 900;
+    color: #39d6c4;
+    text-align: center;
+    letter-spacing: 2px;
+    padding: 5px;
+}
 </style>
 """, unsafe_allow_html=True)
 
@@ -184,6 +194,70 @@ def get_fixture_stats(fixture_id):
         "/fixtures/statistics",
         {"fixture": fixture_id}
     )
+
+
+# =====================================================
+# SANİYELİ MAÇ SAYACI
+# =====================================================
+
+def get_match_clock(fixture_id, elapsed, status):
+    """
+    API'den gelen dakika temel alınır.
+    Sayaç yerel olarak saniyede bir ilerler.
+    API verisi değişince sayaç yeniden eşitlenir.
+    """
+
+    timer_key = f"match_timer_{fixture_id}"
+
+    running_statuses = ["1H", "2H", "ET", "LIVE"]
+
+    if elapsed is None:
+        return "--:--"
+
+    try:
+        elapsed = int(elapsed)
+    except (ValueError, TypeError):
+        return "--:--"
+
+    now = time.time()
+
+    timer = st.session_state.get(timer_key)
+
+    # İlk sayaç oluşturma
+    if timer is None:
+        timer = {
+            "api_elapsed": elapsed,
+            "base_seconds": elapsed * 60,
+            "started_at": now,
+            "status": status
+        }
+
+    # API'den yeni dakika geldiyse senkronize et
+    elif (
+        timer["api_elapsed"] != elapsed
+        or timer["status"] != status
+    ):
+        timer = {
+            "api_elapsed": elapsed,
+            "base_seconds": elapsed * 60,
+            "started_at": now,
+            "status": status
+        }
+
+    # Maç devam ediyorsa saniyeleri ilerlet
+    if status in running_statuses:
+        passed_seconds = int(now - timer["started_at"])
+        total_seconds = timer["base_seconds"] + passed_seconds
+    else:
+        # Devre arası veya maç durmuşsa sayaç sabit kalır
+        total_seconds = timer["base_seconds"]
+
+    st.session_state[timer_key] = timer
+
+    minutes = total_seconds // 60
+    seconds = total_seconds % 60
+
+    return f"{minutes:02d}:{seconds:02d}"
 
 
 # =====================================================
@@ -379,7 +453,7 @@ st.markdown(
 # ANALİZ PANELİ
 # =====================================================
 
-@st.fragment(run_every=60)
+@st.fragment(run_every=1)
 def match_dashboard(fixture_id):
 
     match_data = get_fixture(fixture_id)
@@ -399,34 +473,53 @@ def match_dashboard(fixture_id):
     hg = goals["home"] if goals["home"] is not None else 0
     ag = goals["away"] if goals["away"] is not None else 0
 
-    elapsed = match["fixture"]["status"].get("elapsed")
+    fixture_info = match["fixture"]
+    match_status = fixture_info["status"].get("short", "")
+    elapsed = fixture_info["status"].get("elapsed")
     minute = elapsed if elapsed is not None else 0
+
+    # SANİYELİ SAAT
+    match_clock = get_match_clock(
+        fixture_id,
+        elapsed,
+        match_status
+    )
 
     stats = get_fixture_stats(fixture_id)
 
     # SKOR
 
-    st.markdown('<div class="section-heading">🏟️ CANLI SKOR</div>',
-                unsafe_allow_html=True)
+    st.markdown(
+        '<div class="section-heading">🏟️ CANLI SKOR</div>',
+        unsafe_allow_html=True
+    )
 
     score_col1, score_col2, score_col3 = st.columns([1, 1, 1])
 
     with score_col1:
-        st.container(border=True).metric("EV SAHİBİ", home)
+        with st.container(border=True):
+            st.metric("EV SAHİBİ", home)
 
     with score_col2:
-        st.container(border=True).metric("SKOR", f"{hg} - {ag}")
+        with st.container(border=True):
+            st.metric("SKOR", f"{hg} - {ag}")
+            st.markdown(
+                f'<div class="timer-display">⏱️ {match_clock}</div>',
+                unsafe_allow_html=True
+            )
 
     with score_col3:
-        st.container(border=True).metric(
-            "DEPLASMAN",
-            away
-        )
+        with st.container(border=True):
+            st.metric("DEPLASMAN", away)
 
-    if elapsed is not None:
-        st.caption(f"⏱️ Maç dakikası: {elapsed}'")
+    if match_status in ["HT", "BT"]:
+        st.caption("⏸️ Devre arası")
+    elif match_status in ["FT", "AET", "PEN"]:
+        st.caption("🏁 Maç sona erdi")
+    elif match_status in ["1H", "2H", "ET", "LIVE"]:
+        st.caption("🟢 Maç devam ediyor")
     else:
-        st.caption("Maç durumu: " + str(match["fixture"]["status"]["short"]))
+        st.caption(f"Maç durumu: {match_status}")
 
     # İSTATİSTİKLER
 
@@ -531,7 +624,9 @@ def match_dashboard(fixture_id):
         <div class="footer-text">
             MATCH IQ • SON GÜNCELLEME: {datetime.now().strftime("%H:%M:%S")}
             <br><br>
-            Otomatik yenileme: 60 saniye
+            Sayaç saniyede bir ilerler.
+            <br>
+            API verileri 60 saniyede bir yenilenir.
             <br>
             Analiz seviyeleri istatistik temelli yaklaşık değerlendirmelerdir.
             Gerçek xG veya kesin gol olasılığı değildir.
