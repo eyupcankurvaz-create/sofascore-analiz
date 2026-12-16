@@ -1,355 +1,195 @@
 
-import math
 import streamlit as st
 import requests
+import math
 from streamlit_autorefresh import st_autorefresh
 
 st.set_page_config(
-    page_title="Canlı Gol Analiz Merkezi",
+    page_title="Canlı Maç Analizi",
     page_icon="⚽",
-    layout="centered"
+    layout="wide"
 )
 
-API_URL = "https://v3.football.api-sports.io"
+BASE = "https://v3.football.api-sports.io"
+API_KEY = st.secrets.get("API_FOOTBALL_KEY", "")
+HEADERS = {"x-apisports-key": API_KEY}
 
-st.markdown("""
-<style>
-.block-container {max-width: 850px; padding-top: 2rem;}
-.metric-card {
-    background: rgba(128,128,128,0.10);
-    padding: 18px;
-    border-radius: 14px;
-    text-align: center;
-    border: 1px solid rgba(128,128,128,0.2);
-}
-.big-number {font-size: 32px; font-weight: 800;}
-.small-label {font-size: 13px; opacity: .75;}
-</style>
-""", unsafe_allow_html=True)
+st.title("⚽ CANLI MAÇ GOL ANALİZİ")
+st.caption("Canlı maç seç • Gol olasılıklarını yeşil çubuklarla takip et")
 
-st.title("⚽ CANLI GOL ANALİZİ")
-st.caption("Canlı maçları seç • Gol ihtimallerini incele")
-
-try:
-    API_KEY = st.secrets["API_FOOTBALL_KEY"]
-except Exception:
+if not API_KEY:
     st.error("API anahtarı bulunamadı. Streamlit Secrets ayarını kontrol et.")
     st.stop()
 
-HEADERS = {"x-apisports-key": API_KEY}
+# Seçilen maçın kimliğini oturum boyunca koru
+if "selected_fixture" not in st.session_state:
+    st.session_state.selected_fixture = None
 
-# Sayfayı 60 saniyede bir yenile
-st_autorefresh(interval=60000, key="refresh")
+# Otomatik yenileme
+st_autorefresh(interval=30000, key="live_refresh")
 
-
-@st.cache_data(ttl=45, show_spinner=False)
+@st.cache_data(ttl=20)
 def get_live_matches():
     r = requests.get(
-        f"{API_URL}/fixtures",
+        BASE + "/fixtures",
         headers=HEADERS,
         params={"live": "all"},
         timeout=20
     )
     r.raise_for_status()
-    data = r.json()
+    return r.json().get("response", [])
 
-    if data.get("errors"):
-        raise Exception(str(data["errors"]))
-
-    return data.get("response", [])
-
-
-@st.cache_data(ttl=45, show_spinner=False)
-def get_statistics(fixture_id):
+@st.cache_data(ttl=20)
+def get_match_stats(fixture_id):
     r = requests.get(
-        f"{API_URL}/fixtures/statistics",
+        BASE + "/fixtures/statistics",
         headers=HEADERS,
         params={"fixture": fixture_id},
         timeout=20
     )
     r.raise_for_status()
-    data = r.json()
+    return r.json().get("response", [])
 
-    if data.get("errors"):
-        raise Exception(str(data["errors"]))
-
-    return data.get("response", [])
-
-
-def stat_value(team, name):
-    for item in team.get("statistics", []):
-        if item.get("type") == name:
-            value = item.get("value")
-            if value is None:
-                return 0
-            if isinstance(value, str):
-                value = value.replace("%", "")
-            try:
+def get_stat(stats, index, name):
+    try:
+        for item in stats[index].get("statistics", []):
+            if item.get("type") == name:
+                value = item.get("value")
+                if value is None:
+                    return 0
+                if isinstance(value, str):
+                    value = value.replace("%", "")
                 return float(value)
-            except (ValueError, TypeError):
-                return 0
+    except (IndexError, TypeError, ValueError, KeyError):
+        pass
     return 0
 
-
-def poisson_at_least(lam, needed):
-    if needed <= 0:
-        return 1.0
-
-    below = sum(
-        math.exp(-lam) * lam**k / math.factorial(k)
-        for k in range(needed)
-    )
-    return max(0, min(1, 1 - below))
-
-
-def pct(value):
-    return f"%{round(max(0, min(1, value)) * 100)}"
-
-
-def analyze(home_stats, away_stats, minute, hg, ag):
-    # Veriler yalnızca arka planda kullanılır.
-    hsot = stat_value(home_stats, "Shots on Goal")
-    asot = stat_value(away_stats, "Shots on Goal")
-
-    hshots = stat_value(home_stats, "Total Shots")
-    ashots = stat_value(away_stats, "Total Shots")
-
-    hcorners = stat_value(home_stats, "Corner Kicks")
-    acorners = stat_value(away_stats, "Corner Kicks")
-
-    hposs = stat_value(home_stats, "Ball Possession")
-    aposs = stat_value(away_stats, "Ball Possession")
-
-    hred = stat_value(home_stats, "Red Cards")
-    ared = stat_value(away_stats, "Red Cards")
-
-    # Basit hücum gücü göstergesi; gerçek xG değildir.
-    home_power = (
-        0.75 + hsot * 0.15 + hshots * 0.025
-        + hcorners * 0.035
-        + max(-0.15, min(0.15, (hposs - 50) / 200))
-    )
-
-    away_power = (
-        0.75 + asot * 0.15 + ashots * 0.025
-        + acorners * 0.035
-        + max(-0.15, min(0.15, (aposs - 50) / 200))
-    )
-
-    home_power *= max(0.55, 1 - hred * 0.25)
-    away_power *= max(0.55, 1 - ared * 0.25)
-
-    home_rate = 0.0105 * home_power
-    away_rate = 0.0105 * away_power
-
-    remaining = max(0, 90 - minute)
-    if minute >= 90:
-        remaining = 5
-
-    total_rate = home_rate + away_rate
-
-    next15_home = 1 - math.exp(-home_rate * min(15, remaining))
-    next15_away = 1 - math.exp(-away_rate * min(15, remaining))
-    next15_total = 1 - math.exp(-total_rate * min(15, remaining))
-
-    rest_home = 1 - math.exp(-home_rate * remaining)
-    rest_away = 1 - math.exp(-away_rate * remaining)
-    rest_total = 1 - math.exp(-total_rate * remaining)
-
-    total_goals = hg + ag
-
-    over15 = poisson_at_least(rest_total, max(0, 2 - total_goals))
-    over25 = poisson_at_least(rest_total, max(0, 3 - total_goals))
-    over35 = poisson_at_least(rest_total, max(0, 4 - total_goals))
-
-    if hg > 0 and ag > 0:
-        btts = 1.0
-    elif hg > 0:
-        btts = rest_away
-    elif ag > 0:
-        btts = rest_home
-    else:
-        btts = rest_home * rest_away
-
-    return {
-        "home_power": home_power,
-        "away_power": away_power,
-        "next15_home": next15_home,
-        "next15_away": next15_away,
-        "next15_total": next15_total,
-        "rest_home": rest_home,
-        "rest_away": rest_away,
-        "rest_total": rest_total,
-        "over15": over15,
-        "over25": over25,
-        "over35": over35,
-        "btts": btts,
-        "has_shot_data": (hsot + asot + hshots + ashots) > 0
-    }
-
-
-def probability_card(label, value, note=""):
+def green_bar(label, probability):
+    percent = max(0, min(100, round(probability * 100)))
+    st.write(f"**{label} — %{percent}**")
     st.markdown(
         f"""
-        <div class="metric-card">
-            <div class="small-label">{label}</div>
-            <div class="big-number">{pct(value)}</div>
-            <div class="small-label">{note}</div>
+        <div style="background:#333; width:100%; height:25px; border-radius:15px; overflow:hidden;">
+            <div style="background:#00cc44; width:{percent}%; height:25px; border-radius:15px;"></div>
         </div>
         """,
         unsafe_allow_html=True
     )
 
+def calculate_probability(stats, minute, index):
+    shots = get_stat(stats, index, "Total Shots")
+    shots_on_target = get_stat(stats, index, "Shots on Goal")
+    corners = get_stat(stats, index, "Corner Kicks")
 
-# CANLI MAÇLAR
+    remaining = max(0, 95 - minute)
+    pressure = shots * 0.025 + shots_on_target * 0.09 + corners * 0.025
+    rate = pressure * remaining / 45 * 0.10
+
+    return max(0, min(1, 1 - math.exp(-rate)))
+
+# Canlı maçları getir
 try:
     matches = get_live_matches()
-except requests.exceptions.HTTPError as e:
-    st.error(f"API bağlantı hatası: {e}")
-    st.stop()
 except Exception as e:
-    st.error(f"Canlı maçlar alınamadı: {e}")
+    st.error(f"Canlı maç verisi alınamadı: {e}")
     st.stop()
 
 if not matches:
     st.warning("Şu anda canlı maç bulunamadı.")
-    st.info("Maçlar başladığında burada görünecek.")
     st.stop()
 
-options = {}
+# Maç seçeneklerini hazırla
+match_options = {}
 
-for m in matches:
-    f = m["fixture"]
-    h = m["teams"]["home"]["name"]
-    a = m["teams"]["away"]["name"]
-    hg = m["goals"]["home"]
-    ag = m["goals"]["away"]
-    minute = f["status"].get("elapsed") or 0
+for match in matches:
+    fixture_id = match["fixture"]["id"]
+    home = match["teams"]["home"]["name"]
+    away = match["teams"]["away"]["name"]
+    home_score = match["goals"]["home"]
+    away_score = match["goals"]["away"]
+    minute = match["fixture"]["status"]["elapsed"] or 0
+    league = match["league"]["name"]
 
-    label = f"{h}  {hg}-{ag}  {a}  |  {minute}'"
-    options[label] = m
+    label = (
+        f"{home} {home_score}-{away_score} {away} "
+        f"| {minute}' | {league}"
+    )
+    match_options[label] = fixture_id
 
-selected = st.selectbox("🔴 Canlı maç seç", list(options.keys()))
-match = options[selected]
+# Önceden seçilmiş maç hâlâ canlıysa seçimi koru
+available_ids = list(match_options.values())
 
-fixture_id = match["fixture"]["id"]
+if st.session_state.selected_fixture not in available_ids:
+    st.session_state.selected_fixture = available_ids[0]
+
+current_label = next(
+    label for label, fixture_id in match_options.items()
+    if fixture_id == st.session_state.selected_fixture
+)
+
+labels = list(match_options.keys())
+selected_label = st.selectbox(
+    "📺 Analiz etmek istediğin canlı maçı seç:",
+    labels,
+    index=labels.index(current_label),
+    key="match_selector"
+)
+
+selected_fixture = match_options[selected_label]
+st.session_state.selected_fixture = selected_fixture
+
+# Seçilen maçın güncel bilgilerini al
+match = next(
+    m for m in matches
+    if m["fixture"]["id"] == selected_fixture
+)
+
 home = match["teams"]["home"]["name"]
 away = match["teams"]["away"]["name"]
-hg = match["goals"]["home"] or 0
-ag = match["goals"]["away"] or 0
-minute = match["fixture"]["status"].get("elapsed") or 0
+home_score = match["goals"]["home"] or 0
+away_score = match["goals"]["away"] or 0
+minute = match["fixture"]["status"]["elapsed"] or 0
 
 st.divider()
+st.subheader(f"{home}  {home_score} - {away_score}  {away}")
+st.write(f"**Maç dakikası: {minute}'**")
 
-# SKOR
-st.markdown(
-    f"<div style='text-align:center;font-size:22px;font-weight:bold'>{home}</div>",
-    unsafe_allow_html=True
-)
-st.markdown(
-    f"<div style='text-align:center;font-size:48px;font-weight:900'>{hg} - {ag}</div>",
-    unsafe_allow_html=True
-)
-st.markdown(
-    f"<div style='text-align:center;font-size:17px'>⏱️ {minute}. dakika</div>",
-    unsafe_allow_html=True
-)
-st.markdown(
-    f"<div style='text-align:center;font-size:22px;font-weight:bold'>{away}</div>",
-    unsafe_allow_html=True
-)
-
-st.divider()
-
-# İSTATİSTİKLERİ ARKA PLANDA AL
+# İstatistikleri getir
 try:
-    stats = get_statistics(fixture_id)
-except Exception:
-    stats = []
+    stats = get_match_stats(selected_fixture)
+except Exception as e:
+    st.error(f"Maç istatistikleri alınamadı: {e}")
+    st.stop()
 
-if len(stats) >= 2:
-    home_stats = next(
-        (x for x in stats if x["team"]["id"] == match["teams"]["home"]["id"]),
-        stats[0]
-    )
-    away_stats = next(
-        (x for x in stats if x["team"]["id"] == match["teams"]["away"]["id"]),
-        stats[1]
-    )
+if len(stats) < 2:
+    st.warning("Bu maçın istatistikleri henüz API tarafından sağlanmıyor.")
+    st.stop()
 
-    result = analyze(home_stats, away_stats, minute, hg, ag)
-else:
-    result = None
+# Olasılıkları hesapla
+home_probability = calculate_probability(stats, minute, 0)
+away_probability = calculate_probability(stats, minute, 1)
 
-if result:
-    st.subheader("⚽ Gol Olasılıkları")
+match_probability = (
+    1 - (1 - home_probability) * (1 - away_probability)
+)
 
-    a, b = st.columns(2)
-    with a:
-        probability_card(
-            "Önümüzdeki 15 dk gol",
-            result["next15_total"]
-        )
-    with b:
-        probability_card(
-            "Maçın kalanında gol",
-            result["rest_total"]
-        )
+st.divider()
+st.subheader("🟢 TAKIMLARIN GOL İHTİMALİ")
 
-    st.markdown("#### Hangi takım gol atmaya daha yakın?")
+left, right = st.columns(2)
 
-    a, b = st.columns(2)
-    with a:
-        probability_card(home, result["next15_home"], "Sonraki 15 dakika")
-    with b:
-        probability_card(away, result["next15_away"], "Sonraki 15 dakika")
+with left:
+    green_bar(home + " gol atar", home_probability)
 
-    if result["home_power"] > result["away_power"] * 1.10:
-        st.success(f"📈 Hücum göstergesine göre önde olan: {home}")
-    elif result["away_power"] > result["home_power"] * 1.10:
-        st.success(f"📈 Hücum göstergesine göre önde olan: {away}")
-    else:
-        st.info("İki takımın hücum göstergesi birbirine yakın.")
+with right:
+    green_bar(away + " gol atar", away_probability)
 
-    st.divider()
-    st.subheader("🎯 Gol Bahis Tahminleri")
+st.divider()
+st.subheader("⚽ MAÇTA BİR GOL DAHA OLUR MU?")
+green_bar("Kalan sürede en az bir gol", match_probability)
 
-    c1, c2 = st.columns(2)
-    with c1:
-        probability_card("1.5 ÜST", result["over15"])
-        st.write("")
-        probability_card("2.5 ÜST", result["over25"])
-    with c2:
-        probability_card("3.5 ÜST", result["over35"])
-        st.write("")
-        probability_card("KARŞILIKLI GOL", result["btts"])
-
-    st.divider()
-    st.subheader("🧠 Analiz Yorumu")
-
-    if not result["has_shot_data"]:
-        st.warning(
-            "Bu maçta şut verisi bulunmuyor. Tahminler düşük veri kalitesiyle oluşturuldu."
-        )
-    elif result["next15_total"] >= 0.35:
-        st.success("Model, önümüzdeki 15 dakikada gol ihtimalini görece yüksek buluyor.")
-    else:
-        st.info("Model, önümüzdeki 15 dakikada gol ihtimalini sınırlı buluyor.")
-
-    if result["home_power"] > result["away_power"]:
-        st.write(f"• Hücum göstergesinde {home} önde.")
-    elif result["away_power"] > result["home_power"]:
-        st.write(f"• Hücum göstergesinde {away} önde.")
-    else:
-        st.write("• Hücum göstergeleri birbirine yakın.")
-
-    st.caption(
-        "Tahminler yaklaşık istatistiksel model çıktısıdır; kesin sonuç veya gerçek xG değildir. "
-        "İstatistik verisi eksik olduğunda güvenilirlik düşer."
-    )
-
-else:
-    st.warning(
-        "Bu maç için istatistik verisi gelmedi. Skor ve dakika gösteriliyor; "
-        "gol tahmini üretmek için yeterli veri yok."
-    )
+st.divider()
+st.caption(
+    "Tahminler mevcut maç istatistiklerinden üretilen basit matematiksel "
+    "tahminlerdir. Gerçek xG veya garanti edilmiş bahis olasılığı değildir."
+)
