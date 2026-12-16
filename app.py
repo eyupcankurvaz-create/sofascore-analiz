@@ -19,7 +19,7 @@ if not API_KEY:
 
 
 # =====================================================
-# SADE TASARIM
+# TASARIM
 # =====================================================
 
 st.markdown("""
@@ -35,22 +35,12 @@ header[data-testid="stHeader"] {
 
 .block-container {
     max-width: 1450px !important;
-    padding: 1rem 1.3rem 1rem 1.3rem !important;
+    padding: 1rem 1.3rem !important;
 }
 
 h1 {
     color: #eeeeee !important;
     font-size: 22px !important;
-    font-weight: 650 !important;
-}
-
-h2, h3 {
-    color: #eeeeee !important;
-    font-size: 15px !important;
-}
-
-p {
-    color: #c4c7ce;
 }
 
 [data-testid="stCaptionContainer"] {
@@ -89,17 +79,6 @@ p {
 [data-testid="column"] {
     padding-left: 5px !important;
     padding-right: 5px !important;
-}
-
-.stProgress > div {
-    height: 5px !important;
-    background: #343840 !important;
-    border-radius: 10px;
-}
-
-.stProgress > div > div > div {
-    background: #a3aab5 !important;
-    border-radius: 10px;
 }
 
 hr {
@@ -374,7 +353,56 @@ def calculate_goals(info, hp, ap):
 
 
 # =====================================================
-# SADE MAÇ KARTI
+# YAN YANA YEŞİL ÇUBUKLAR
+# =====================================================
+
+def draw_bars(tempo, total):
+
+    tempo = max(0, min(100, tempo))
+    total = max(0, min(100, total))
+
+    st.markdown(
+        f"""
+        <div style="display:flex;gap:14px;margin-top:10px;">
+
+            <div style="flex:1;min-width:0;">
+                <div style="display:flex;justify-content:space-between;
+                font-size:11px;color:#b8bec8;margin-bottom:5px;">
+                    <span>Tempo</span>
+                    <b style="color:#65c98b;">%{tempo:.0f}</b>
+                </div>
+
+                <div style="height:9px;background:#363b42;
+                border-radius:10px;overflow:hidden;">
+                    <div style="height:100%;width:{tempo}%;
+                    background:#43b978;border-radius:10px;
+                    transition:width .5s;"></div>
+                </div>
+            </div>
+
+            <div style="flex:1;min-width:0;">
+                <div style="display:flex;justify-content:space-between;
+                font-size:11px;color:#b8bec8;margin-bottom:5px;">
+                    <span>Ek gol</span>
+                    <b style="color:#65c98b;">%{total:.0f}</b>
+                </div>
+
+                <div style="height:9px;background:#363b42;
+                border-radius:10px;overflow:hidden;">
+                    <div style="height:100%;width:{total}%;
+                    background:#43b978;border-radius:10px;
+                    transition:width .5s;"></div>
+                </div>
+            </div>
+
+        </div>
+        """,
+        unsafe_allow_html=True
+    )
+
+
+# =====================================================
+# MAÇ KARTI
 # =====================================================
 
 def draw_card(item, index, col):
@@ -413,7 +441,7 @@ def draw_card(item, index, col):
 
             st.markdown(
                 f"""
-                <div style="text-align:center;margin:5px 0 9px 0;
+                <div style="text-align:center;margin:7px 0;
                 color:#eeeeee;font-size:15px;font-weight:600;">
                     {item['home']}
                     <span style="color:#b8bec8;font-size:19px;
@@ -431,7 +459,7 @@ def draw_card(item, index, col):
                 <div style="display:flex;justify-content:space-between;
                 color:#b7bdc7;font-size:11px;">
                     <span>Maç temposu</span>
-                    <b style="color:#e5e7eb;">
+                    <b style="color:#eeeeee;">
                         {item['tempo']:.0f}/100 · {tempo_label}
                     </b>
                 </div>
@@ -439,32 +467,15 @@ def draw_card(item, index, col):
                 unsafe_allow_html=True
             )
 
-            st.progress(int(min(100, item["tempo"])))
-
-            st.markdown(
-                f"""
-                <div style="display:flex;justify-content:space-between;
-                align-items:center;margin-top:5px;">
-                    <span style="font-size:12px;color:#b7bdc7;">
-                        Kalan sürede ek gol ihtimali
-                    </span>
-                    <b style="font-size:19px;color:{color};">
-                        %{total:.0f}
-                    </b>
-                </div>
-                """,
-                unsafe_allow_html=True
-            )
-
-            st.progress(int(total))
+            draw_bars(item["tempo"], total)
 
             st.markdown(
                 f"""
                 <div style="background:#292d34;border-radius:6px;
-                padding:8px;margin-top:7px;font-size:12px;
-                color:#c8cbd1;">
-                    Baskı kuran: <b style="color:#eeeeee;">
-                    {item['pressure']}</b>
+                padding:9px;margin-top:12px;font-size:12px;
+                color:#c8cbd1;line-height:1.8;">
+                    Baskı kuran:
+                    <b style="color:#eeeeee;">{item['pressure']}</b>
                     <br>
                     Gol ihtimali yüksek takım:
                     <b style="color:#eeeeee;">{item['scorer']}</b>
@@ -568,7 +579,7 @@ def live_dashboard():
         })
 
     st.markdown("# MATCH IQ")
-    st.caption("CANLI MAÇ ANALİZİ  ·  EN YÜKSEK TEMPOLU 4 MAÇ")
+    st.caption("CANLI MAÇ ANALİZİ · EN YÜKSEK TEMPOLU 4 MAÇ")
 
     a, b, c = st.columns(3)
 
