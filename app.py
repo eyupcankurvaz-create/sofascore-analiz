@@ -14,7 +14,7 @@ st.set_page_config(
 )
 
 # =====================================================
-# TASARIM
+# TASARIM (HER SIRAYA 1 MAÇ)
 # =====================================================
 
 st.markdown("""
@@ -59,20 +59,34 @@ h1,h2,h3,p,label {
 .section-heading {
     font-size: 21px;
     font-weight: 850;
-    margin: 25px 0 12px;
+    margin: 26px 0 12px;
     color: #e7efff;
+}
+
+.row-header-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 10px;
+}
+
+.row-match-title {
+    font-size: 22px;
+    font-weight: 900;
+    color: #ffffff;
 }
 
 .rank-pill {
     display: inline-block;
-    padding: 4px 10px;
+    padding: 5px 12px;
     border-radius: 999px;
-    font-size: 12px;
+    font-size: 13px;
     font-weight: 850;
     background: rgba(57, 214, 196, 0.16);
     color: #39d6c4;
     border: 1px solid rgba(57, 214, 196, 0.4);
-    margin-bottom: 8px;
 }
 
 div[data-testid="stVerticalBlockBorderWrapper"] {
@@ -349,17 +363,17 @@ st.markdown(
 )
 
 st.markdown(
-    '<div class="subtitle">AUTO TOP 4 GOAL CHANCE • OTOMATİK SEÇİLEN 4 CANLI MAÇ</div>',
+    '<div class="subtitle">AUTO TOP 4 GOAL CHANCE • HER SIRADA 1 MAÇ</div>',
     unsafe_allow_html=True
 )
 
 
 # =====================================================
-# OTOMATİK 4 MAÇ ANALİZ PANELİ
+# OTOMATİK 4 MAÇ PANELİ (HER SIRAYA 1 MAÇ)
 # =====================================================
 
 @st.fragment(run_every=60)
-def auto_top4_dashboard():
+def auto_top4_rows():
     live_matches = get_live_matches()
 
     if not live_matches:
@@ -373,22 +387,9 @@ def auto_top4_dashboard():
         return
 
     st.markdown(
-        '<div class="section-heading">🔥 OTOMATİK SEÇİLEN 4 MAÇ (GOL İHTİMALİ EN YÜKSEK)</div>',
+        '<div class="section-heading">🔥 GOL İHTİMALİ EN YÜKSEK 4 CANLI MAÇ (HER SIRADA 1 MAÇ)</div>',
         unsafe_allow_html=True
     )
-
-    cols = st.columns(4)
-    for idx, item in enumerate(top4):
-        with cols[idx]:
-            with st.container(border=True):
-                min_txt = f"{item['elapsed']}'" if item["elapsed"] is not None else "Canlı"
-                st.markdown(
-                    f'<div class="rank-pill">#{idx + 1} • {min_txt}</div>',
-                    unsafe_allow_html=True
-                )
-                st.markdown(f"### {item['home']} - {item['away']}")
-                st.metric("SKOR", f"{item['hg']} - {item['ag']}")
-                st.metric("GOL İHTİMALİ", item["level"])
 
     for idx, item in enumerate(top4):
         home = item["home"]
@@ -396,56 +397,30 @@ def auto_top4_dashboard():
         hg = item["hg"]
         ag = item["ag"]
         elapsed = item["elapsed"]
-        hp, ht = item["hp"], item["ht"]
-        ap, at = item["ap"], item["at"]
+        min_txt = f"{elapsed}'" if elapsed is not None else "Canlı"
 
-        st.markdown(
-            f'<div class="section-heading">🏟️ #{idx + 1} • {home} {hg} - {ag} {away}'
-            f'{" (" + str(elapsed) + "\')" if elapsed is not None else ""}</div>',
-            unsafe_allow_html=True
-        )
+        with st.container(border=True):
+            st.markdown(
+                f"""
+                <div class="row-header-bar">
+                    <div class="row-match-title">#{idx + 1} • {home} vs {away}</div>
+                    <div class="rank-pill">⏱️ {min_txt} • GOL İHTİMALİ: {item['level']}</div>
+                </div>
+                """,
+                unsafe_allow_html=True
+            )
 
-        col1, col2 = st.columns(2)
-        with col1:
-            with st.container(border=True):
-                st.markdown("### 🟦 BASKI ANALİZİ")
-                st.subheader(comparison(hp, ap, home, away))
-                st.caption("Takımların oyun baskısı karşılaştırması")
-
-        with col2:
-            with st.container(border=True):
-                st.markdown("### 🟪 GOL TEHDİDİ")
-                st.subheader(threat_comparison(ht, at, home, away))
-                st.caption("Hücum istatistiklerinden hesaplanan tehdit")
-
-        c1, c2, c3 = st.columns(3)
-        with c1:
-            with st.container(border=True):
-                st.markdown("### 🟠 İLK YARI")
-                st.metric("GOL TEHDİDİ", item["first"])
-
-        with c2:
-            with st.container(border=True):
-                st.markdown("### 🟢 İKİNCİ YARI")
-                st.metric("GOL TEHDİDİ", item["second"])
-
-        with c3:
-            with st.container(border=True):
-                st.markdown("### 🟡 GENEL MAÇ")
-                st.metric("GENEL SEVİYE", item["total"])
-
-        c4, c5 = st.columns(2)
-        with c4:
-            with st.container(border=True):
-                st.markdown("### 🏠 EV SAHİBİ")
-                st.subheader(home)
-                st.metric("GOL TEHDİDİ", goal_level(ht))
-
-        with c5:
-            with st.container(border=True):
-                st.markdown("### ✈️ DEPLASMAN")
-                st.subheader(away)
-                st.metric("GOL TEHDİDİ", goal_level(at))
+            r1, r2, r3, r4, r5 = st.columns([2, 1, 1.5, 1.5, 1.5])
+            with r1:
+                st.metric("KARŞILAŞMA", f"{home} - {away}")
+            with r2:
+                st.metric("SKOR", f"{hg} - {ag}")
+            with r3:
+                st.metric("GOL İHTİMALİ", item["level"])
+            with r4:
+                st.metric("İLK YARI", item["first"])
+            with r5:
+                st.metric("İKİNCİ YARI", item["second"])
 
     st.markdown("---")
     st.markdown(
@@ -453,11 +428,11 @@ def auto_top4_dashboard():
         <div class="footer-text">
             MATCH IQ • SON GÜNCELLEME: {datetime.now().strftime("%H:%M:%S")}
             <br><br>
-            Otomatik yenileme: 60 saniye • Maç seçimi otomatik yapılır.
+            Otomatik yenileme: 60 saniye • Her satırda 1 maç listelenir.
         </div>
         """,
         unsafe_allow_html=True
     )
 
 
-auto_top4_dashboard()
+auto_top4_rows()
