@@ -15,133 +15,120 @@ st.set_page_config(
 )
 
 # =====================================================
-# RENKLİ TASARIM
+# TASARIM
 # =====================================================
 
 st.markdown("""
 <style>
 .stApp {
     background:
-        radial-gradient(ellipse at 10% 0%, #243f72 0%, transparent 35%),
-        radial-gradient(ellipse at 90% 10%, #35265f 0%, transparent 32%),
-        linear-gradient(135deg, #101b32, #14243d 55%, #101c32);
-    color: #f8fbff;
+        radial-gradient(circle at 5% 5%, #173c60 0%, transparent 30%),
+        radial-gradient(circle at 95% 5%, #38245c 0%, transparent 30%),
+        linear-gradient(135deg,#0b1220,#111c31 55%,#101426);
+    color: #ffffff;
 }
 
 .block-container {
-    max-width: 1700px;
-    padding: 1.5rem 2rem 2rem;
+    max-width: 1800px;
+    padding: 2rem 2.5rem;
 }
 
 header[data-testid="stHeader"] {
     background: transparent;
 }
 
-h1, h2, h3, p, label {
-    color: #f8fbff !important;
-}
-
 section[data-testid="stSidebar"] {
-    background: linear-gradient(180deg,#172b4b,#19243d);
-    border-right: 1px solid #46618b;
+    background: linear-gradient(180deg,#14243c,#171a32);
+    border-right: 1px solid #334b70;
 }
 
-.panel {
-    background: linear-gradient(145deg,#203b60,#1b2d4c);
-    border: 1px solid #496b9a;
-    border-radius: 19px;
-    padding: 23px;
-    min-height: 155px;
-    box-shadow: 0 10px 28px #0003;
-    margin-bottom: 15px;
-    transition: .2s ease;
-}
-
-.panel:hover {
-    border-color: #85b8ff;
-    box-shadow: 0 12px 30px #428bff33;
-    transform: translateY(-2px);
-}
-
-.panel-title {
-    color: #a9caff;
-    font-size: 12px;
-    font-weight: 800;
-    letter-spacing: 1.5px;
-    text-transform: uppercase;
-}
-
-.panel-value {
-    font-size: clamp(18px,2vw,25px);
-    font-weight: 850;
-    margin-top: 19px;
-    color: #ffffff;
-}
-
-.panel-sub {
-    color: #b3c5df;
-    font-size: 12px;
-    margin-top: 10px;
-}
-
-.section-title {
-    font-size: 21px;
-    font-weight: 850;
-    margin: 28px 0 16px;
-    color: #d5e6ff;
+h1,h2,h3,p,label {
+    color: #f4f7ff !important;
 }
 
 .brand {
-    font-size: 29px;
+    font-size: 36px;
     font-weight: 950;
-    letter-spacing: 1.5px;
-    color: white;
+    letter-spacing: 2px;
 }
 
 .brand span {
-    background: linear-gradient(90deg,#4ce6b0,#55b8ff,#bd91ff);
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
+    color: #39d6c4;
 }
 
-.sidebar-note {
-    background: linear-gradient(120deg,#243e63,#263455);
-    border: 1px solid #49658d;
-    border-radius: 14px;
-    padding: 15px;
-    color: #d0e0f7;
+.subtitle {
+    color: #8fa8ca;
     font-size: 13px;
+    letter-spacing: 2px;
 }
 
-.footer {
-    color: #a9bfdc;
-    font-size: 12px;
-    text-align: center;
-    padding: 20px;
-    border-top: 1px solid #354c6d;
-    margin-top: 20px;
+.section-heading {
+    font-size: 21px;
+    font-weight: 850;
+    margin: 25px 0 12px;
+    color: #e7efff;
+}
+
+div[data-testid="stVerticalBlockBorderWrapper"] {
+    background: linear-gradient(145deg,#1a2b45,#17243b);
+    border: 1px solid #344d70;
+    border-radius: 18px;
+    box-shadow: 0 8px 25px #0003;
+}
+
+div[data-testid="stMetric"] {
+    padding: 8px 4px;
+}
+
+div[data-testid="stMetricLabel"] {
+    color: #a9bfdc !important;
+    font-weight: 800;
+}
+
+div[data-testid="stMetricValue"] {
+    color: #ffffff !important;
+    font-weight: 900;
+}
+
+div[data-testid="stSelectbox"] > div > div {
+    background: #233b5c;
+    border-color: #47688f;
+    color: white;
 }
 
 div[data-testid="stSelectbox"] label {
     color: #c8dcf7 !important;
-    font-weight: 700;
 }
 
-div[data-testid="stSelectbox"] > div > div {
-    background: #263d60;
-    border-color: #6384b0;
-    color: white;
-}
-
-div[data-testid="stSelectbox"] svg {
-    color: white;
-}
-
-.stAlert {
+div[data-testid="stAlert"] {
     border-radius: 14px;
+}
+
+div[data-testid="stButton"] button {
+    border-radius: 10px;
+    background: #1d456c;
+    color: white;
+    border: 1px solid #4d83b6;
+}
+
+.sidebar-info {
+    background: #203956;
+    border: 1px solid #42658b;
+    border-radius: 12px;
+    padding: 14px;
+    color: #dceaff;
+    font-size: 13px;
+}
+
+.footer-text {
+    color: #8da6c5;
+    text-align: center;
+    font-size: 12px;
+    padding: 20px 5px;
 }
 </style>
 """, unsafe_allow_html=True)
+
 
 # =====================================================
 # API BAĞLANTISI
@@ -178,7 +165,7 @@ def api_request(endpoint, params=None):
 
 
 # =====================================================
-# API ÖNBELLEK
+# ÖNBELLEK
 # =====================================================
 
 @st.cache_data(ttl=180, show_spinner=False)
@@ -248,7 +235,7 @@ def calculate_team(stats):
     return pressure, threat
 
 
-def comparison(a, b, home, away, title):
+def comparison(a, b, home, away):
     total = a + b
 
     if total == 0:
@@ -277,7 +264,6 @@ def goal_level(value):
         return "DÜŞÜK"
     elif value < 30:
         return "ORTA"
-
     return "YÜKSEK"
 
 
@@ -313,16 +299,15 @@ st.sidebar.markdown(
     unsafe_allow_html=True
 )
 
-st.sidebar.caption("LIVE FOOTBALL ANALYSIS")
+st.sidebar.caption("LIVE FOOTBALL INTELLIGENCE")
 st.sidebar.markdown("---")
 
 live_matches = get_live_matches()
 
 if not live_matches:
-    st.title("MATCH IQ")
+    st.title("⚽ MATCH IQ")
     st.warning("Şu anda canlı maç bulunamadı veya API verisi alınamadı.")
     st.stop()
-
 
 match_map = {
     match["fixture"]["id"]: match
@@ -345,12 +330,12 @@ def match_label(match_id):
     return f"{home} - {away}"
 
 
-st.sidebar.markdown("### 🟢 CANLI MAÇ SEÇİMİ")
+st.sidebar.markdown("### 🟢 CANLI MAÇLAR")
 
 st.sidebar.markdown(
     f"""
-    <div class="sidebar-note">
-        Şu anda <b>{len(live_matches)}</b> canlı maç bulunuyor.
+    <div class="sidebar-info">
+        🟢 Şu anda <b>{len(live_matches)}</b> canlı maç listeleniyor.
     </div>
     """,
     unsafe_allow_html=True
@@ -369,16 +354,11 @@ selected_id = st.sidebar.selectbox(
 st.session_state.selected_fixture_id = selected_id
 
 st.sidebar.markdown("---")
-
-st.sidebar.markdown(
-    """
-    <div class="sidebar-note">
-        ⚡ Seçtiğin maç otomatik analiz edilir.
-        Başka bir maç seçmediğin sürece seçimin korunur.
-    </div>
-    """,
-    unsafe_allow_html=True
+st.sidebar.info(
+    "Seçtiğin maç otomatik analiz edilir. "
+    "Maç seçimin korunur."
 )
+
 
 # =====================================================
 # ANA EKRAN
@@ -389,11 +369,14 @@ st.markdown(
     unsafe_allow_html=True
 )
 
-st.caption("CANLI MAÇ ANALİZİ / GOL TEHDİDİ / BASKI DEĞERLENDİRMESİ")
+st.markdown(
+    '<div class="subtitle">LIVE MATCH CENTER • FOOTBALL ANALYTICS</div>',
+    unsafe_allow_html=True
+)
 
 
 # =====================================================
-# MAÇ ANALİZ PANELİ
+# ANALİZ PANELİ
 # =====================================================
 
 @st.fragment(run_every=60)
@@ -402,7 +385,7 @@ def match_dashboard(fixture_id):
     match_data = get_fixture(fixture_id)
 
     if not match_data:
-        st.warning("Seçilen maçın güncel bilgisi alınamadı.")
+        st.warning("Maç bilgisi alınamadı.")
         return
 
     match = match_data[0]
@@ -421,39 +404,31 @@ def match_dashboard(fixture_id):
 
     stats = get_fixture_stats(fixture_id)
 
-    # =================================================
-    # SADE SKOR KARTI
-    # =================================================
+    # SKOR
 
-    st.markdown(f"""
-    <div style="
-        background:linear-gradient(110deg,#24518a,#343c79,#245b69);
-        border:1px solid #668bc4;
-        border-radius:18px;
-        padding:18px;
-        text-align:center;
-        margin-bottom:20px;
-        box-shadow:0 10px 30px #0004;
-    ">
-        <div style="
-            color:#a9caff;
-            font-size:12px;
-            font-weight:800;
-            letter-spacing:3px;
-        ">CANLI SKOR</div>
+    st.markdown('<div class="section-heading">🏟️ CANLI SKOR</div>',
+                unsafe_allow_html=True)
 
-        <div style="
-            color:white;
-            font-size:46px;
-            font-weight:900;
-            margin-top:5px;
-        ">{hg} - {ag}</div>
-    </div>
-    """, unsafe_allow_html=True)
+    score_col1, score_col2, score_col3 = st.columns([1, 1, 1])
 
-    # =================================================
-    # TAKIM İSTATİSTİKLERİ
-    # =================================================
+    with score_col1:
+        st.container(border=True).metric("EV SAHİBİ", home)
+
+    with score_col2:
+        st.container(border=True).metric("SKOR", f"{hg} - {ag}")
+
+    with score_col3:
+        st.container(border=True).metric(
+            "DEPLASMAN",
+            away
+        )
+
+    if elapsed is not None:
+        st.caption(f"⏱️ Maç dakikası: {elapsed}'")
+    else:
+        st.caption("Maç durumu: " + str(match["fixture"]["status"]["short"]))
+
+    # İSTATİSTİKLER
 
     if len(stats) < 2:
         st.info("Bu maç için henüz yeterli analiz verisi bulunmuyor.")
@@ -477,49 +452,31 @@ def match_dashboard(fixture_id):
     hp, ht = calculate_team(home_stats)
     ap, at = calculate_team(away_stats)
 
-    # =================================================
-    # CANLI ANALİZ
-    # =================================================
+    # BASKI VE TEHDİT
 
     st.markdown(
-        '<div class="section-title">✦ MAÇIN CANLI ANALİZİ</div>',
+        '<div class="section-heading">📊 CANLI MAÇ ANALİZİ</div>',
         unsafe_allow_html=True
     )
 
-    col1, col2 = st.columns(2, gap="medium")
+    col1, col2 = st.columns(2)
 
     with col1:
-        st.markdown(f"""
-        <div class="panel">
-            <div class="panel-title">🔥 BASKI ANALİZİ</div>
-            <div class="panel-value">
-                {comparison(hp, ap, home, away, "Baskı")}
-            </div>
-            <div class="panel-sub">
-                Takımların mevcut oyun baskısı karşılaştırması
-            </div>
-        </div>
-        """, unsafe_allow_html=True)
+        with st.container(border=True):
+            st.markdown("### 🟦 BASKI ANALİZİ")
+            st.subheader(comparison(hp, ap, home, away))
+            st.caption("Takımların oyun baskısı karşılaştırması")
 
     with col2:
-        st.markdown(f"""
-        <div class="panel">
-            <div class="panel-title">⚡ GOL TEHDİDİ</div>
-            <div class="panel-value">
-                {threat_comparison(ht, at, home, away)}
-            </div>
-            <div class="panel-sub">
-                Mevcut hücum istatistiklerinden hesaplanır
-            </div>
-        </div>
-        """, unsafe_allow_html=True)
+        with st.container(border=True):
+            st.markdown("### 🟪 GOL TEHDİDİ")
+            st.subheader(threat_comparison(ht, at, home, away))
+            st.caption("Hücum istatistiklerinden hesaplanan tehdit")
 
-    # =================================================
     # GOL BEKLENTİSİ
-    # =================================================
 
     st.markdown(
-        '<div class="section-title">⚽ GOL BEKLENTİSİ</div>',
+        '<div class="section-heading">⚽ GOL BEKLENTİSİ</div>',
         unsafe_allow_html=True
     )
 
@@ -527,85 +484,56 @@ def match_dashboard(fixture_id):
     second = second_half_level(ht, at, minute)
     total = goal_level(ht + at)
 
-    c1, c2, c3 = st.columns(3, gap="medium")
+    c1, c2, c3 = st.columns(3)
 
     with c1:
-        st.markdown(f"""
-        <div class="panel">
-            <div class="panel-title">İLK YARI</div>
-            <div class="panel-value">{first}</div>
-            <div class="panel-sub">
-                İlk yarı gol tehdidi değerlendirmesi
-            </div>
-        </div>
-        """, unsafe_allow_html=True)
+        with st.container(border=True):
+            st.markdown("### 🟠 İLK YARI")
+            st.metric("GOL TEHDİDİ", first)
 
     with c2:
-        st.markdown(f"""
-        <div class="panel">
-            <div class="panel-title">İKİNCİ YARI</div>
-            <div class="panel-value">{second}</div>
-            <div class="panel-sub">
-                Maçın kalan süresi için değerlendirme
-            </div>
-        </div>
-        """, unsafe_allow_html=True)
+        with st.container(border=True):
+            st.markdown("### 🟢 İKİNCİ YARI")
+            st.metric("GOL TEHDİDİ", second)
 
     with c3:
-        st.markdown(f"""
-        <div class="panel">
-            <div class="panel-title">GENEL MAÇ</div>
-            <div class="panel-value">{total}</div>
-            <div class="panel-sub">
-                Toplam gol tehdidi seviyesi
-            </div>
-        </div>
-        """, unsafe_allow_html=True)
+        with st.container(border=True):
+            st.markdown("### 🟡 GENEL MAÇ")
+            st.metric("GENEL SEVİYE", total)
 
-    # =================================================
     # TAKIM BAZLI TEHDİT
-    # =================================================
 
     st.markdown(
-        '<div class="section-title">🎯 TAKIM BAZLI GOL TEHDİDİ</div>',
+        '<div class="section-heading">🎯 TAKIM BAZLI GOL TEHDİDİ</div>',
         unsafe_allow_html=True
     )
 
-    c4, c5 = st.columns(2, gap="medium")
+    c4, c5 = st.columns(2)
 
     with c4:
-        st.markdown(f"""
-        <div class="panel">
-            <div class="panel-title">{home.upper()}</div>
-            <div class="panel-value">{goal_level(ht)}</div>
-            <div class="panel-sub">
-                Ev sahibi gol tehdidi
-            </div>
-        </div>
-        """, unsafe_allow_html=True)
+        with st.container(border=True):
+            st.markdown("### 🏠 EV SAHİBİ")
+            st.subheader(home)
+            st.metric("GOL TEHDİDİ", goal_level(ht))
 
     with c5:
-        st.markdown(f"""
-        <div class="panel">
-            <div class="panel-title">{away.upper()}</div>
-            <div class="panel-value">{goal_level(at)}</div>
-            <div class="panel-sub">
-                Deplasman gol tehdidi
-            </div>
-        </div>
-        """, unsafe_allow_html=True)
+        with st.container(border=True):
+            st.markdown("### ✈️ DEPLASMAN")
+            st.subheader(away)
+            st.metric("GOL TEHDİDİ", goal_level(at))
 
-    # =================================================
     # ALT BİLGİ
-    # =================================================
+
+    st.markdown("---")
 
     st.markdown(
         f"""
-        <div class="footer">
-            SON GÜNCELLEME: {datetime.now().strftime("%H:%M:%S")}
-            &nbsp; | &nbsp; OTOMATİK YENİLEME: 60 SANİYE
+        <div class="footer-text">
+            MATCH IQ • SON GÜNCELLEME: {datetime.now().strftime("%H:%M:%S")}
+            <br><br>
+            Otomatik yenileme: 60 saniye
             <br>
-            Gol seviyeleri istatistik temelli yaklaşık değerlendirmelerdir.
+            Analiz seviyeleri istatistik temelli yaklaşık değerlendirmelerdir.
             Gerçek xG veya kesin gol olasılığı değildir.
         </div>
         """,
