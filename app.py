@@ -301,10 +301,6 @@ def second_half_level(ht, at, minute):
 # =====================================================
 
 def poisson_tail(expected_goals, needed_goals):
-    """
-    Kalan sürede gereken gol sayısına ulaşma
-    ihtimalini Poisson dağılımıyla yaklaşık hesaplar.
-    """
 
     if needed_goals <= 0:
         return 100.0
@@ -327,10 +323,6 @@ def poisson_tail(expected_goals, needed_goals):
 
 
 def calculate_over_probabilities(total_goals, minute, intensity):
-    """
-    Sadece henüz gerçekleşmemiş bahis çizgileri için
-    kalan sürenin yaklaşık gol tahminini hesaplar.
-    """
 
     remaining_minutes = max(0, 90 - minute)
 
@@ -344,9 +336,6 @@ def calculate_over_probabilities(total_goals, minute, intensity):
         * 1.35
         * pressure_factor
     )
-
-    # 2.5 üst için toplam en az 3 gol gerekir.
-    # 3.5 üst için toplam en az 4 gol gerekir.
 
     needed_25 = max(0, 3 - total_goals)
     needed_35 = max(0, 4 - total_goals)
@@ -366,34 +355,10 @@ def calculate_over_probabilities(total_goals, minute, intensity):
     return over25, over35
 
 
-def market_status(total_goals, line, probability):
-    """
-    Gerçekleşmiş marketlerde yüzde göstermez.
-    """
-
-    required_total = int(line + 0.5)
-
-    if total_goals >= required_total:
-        return "TAMAMLANDI", "success"
-
-    needed = required_total - total_goals
-
-    if probability is None:
-        return f"{needed} GOL GEREKİYOR", "warning"
-
-    if probability >= 65:
-        level = "GÜÇLÜ"
-    elif probability >= 40:
-        level = "ORTA"
-    else:
-        level = "ZAYIF"
-
-    return f"%{probability} • {level}", "normal"
-
-
 def probability_level(probability):
+
     if probability is None:
-        return "TAMAMLANDI"
+        return ""
 
     if probability >= 65:
         return "GÜÇLÜ"
@@ -401,6 +366,42 @@ def probability_level(probability):
         return "ORTA"
 
     return "ZAYIF"
+
+
+# =====================================================
+# ÜST MARKET KARTLARI
+# =====================================================
+
+def show_over_markets(total_goals, over25, over35):
+
+    markets = []
+
+    # 2.5 ÜST gerçekleşmediyse göster
+    if total_goals < 3 and over25 is not None:
+        markets.append(("🟢 2.5 ÜST", over25))
+
+    # 3.5 ÜST gerçekleşmediyse göster
+    if total_goals < 4 and over35 is not None:
+        markets.append(("🟣 3.5 ÜST", over35))
+
+    # İki market de gerçekleşmişse hiçbirini gösterme
+    if not markets:
+        return
+
+    columns = st.columns(len(markets))
+
+    for col, (title, probability) in zip(columns, markets):
+
+        with col:
+            with st.container(border=True):
+
+                st.markdown(f"### {title}")
+
+                st.metric(
+                    "TAHMİNİ OLASILIK",
+                    f"%{probability}",
+                    probability_level(probability)
+                )
 
 
 # =====================================================
@@ -521,55 +522,6 @@ def calculate_goal_signal(match, stats):
         "over25": over25,
         "over35": over35
     }
-
-
-# =====================================================
-# ÜST MARKET KARTLARI
-# =====================================================
-
-def show_over_markets(total_goals, over25, over35):
-
-    col1, col2 = st.columns(2)
-
-    status25, _ = market_status(
-        total_goals, 2.5, over25
-    )
-
-    status35, _ = market_status(
-        total_goals, 3.5, over35
-    )
-
-    with col1:
-        with st.container(border=True):
-            st.markdown("### 🟢 2.5 ÜST")
-
-            if over25 is None:
-                st.success("HEDEF ZATEN GERÇEKLEŞTİ")
-                st.caption("Toplam gol sayısı en az 3.")
-            else:
-                st.metric(
-                    "TAHMİNİ KALAN GOL İHTİMALİ",
-                    f"%{over25}",
-                    probability_level(over25)
-                )
-
-                st.caption(status25)
-
-    with col2:
-        with st.container(border=True):
-            st.markdown("### 🟣 3.5 ÜST")
-
-            if over35 is None:
-                st.success("HEDEF ZATEN GERÇEKLEŞTİ")
-                st.caption("Toplam gol sayısı en az 4.")
-            else:
-                st.metric(
-                    "TAHMİNİ KALAN GOL İHTİMALİ",
-                    f"%{over35}",
-                    probability_level(over35)
-                )
-
-                st.caption(status35)
 
 
 # =====================================================
@@ -795,7 +747,9 @@ def goal_signals_panel():
                     item["intensity"]
                 )
 
-            st.markdown("#### ⚽ 2.5 ÜST / 3.5 ÜST")
+            # Gerçekleşmemiş market varsa başlık göster
+            if item["total_goals"] < 4:
+                st.markdown("#### ⚽ ÜST ANALİZİ")
 
             show_over_markets(
                 item["total_goals"],
@@ -1014,7 +968,7 @@ def match_dashboard(fixture_id):
             st.metric("GENEL SEVİYE", total)
 
     # -------------------------------------------------
-    # 2.5 ÜST / 3.5 ÜST
+    # ÜST ANALİZİ
     # -------------------------------------------------
 
     signal_data = calculate_goal_signal(match, stats)
@@ -1033,10 +987,13 @@ def match_dashboard(fixture_id):
         intensity
     )
 
-    st.markdown(
-        '<div class="section-heading">📈 2.5 ÜST / 3.5 ÜST ANALİZİ</div>',
-        unsafe_allow_html=True
-    )
+    # Yalnızca gerçekleşmemiş market varsa başlık göster
+    if total_goals < 4:
+
+        st.markdown(
+            '<div class="section-heading">📈 ÜST ANALİZİ</div>',
+            unsafe_allow_html=True
+        )
 
     show_over_markets(
         total_goals,
@@ -1044,11 +1001,11 @@ def match_dashboard(fixture_id):
         over35
     )
 
-    st.caption(
-        "Mevcut skor bahis çizgisini geçmişse ilgili market "
-        "tamamlanmış olarak gösterilir. Diğer yüzdeler yaklaşık "
-        "model tahminidir; gerçek bahis olasılığı değildir."
-    )
+    if total_goals < 4:
+        st.caption(
+            "Yüzdeler kalan süre ve maç istatistiklerine dayalı "
+            "yaklaşık model tahminleridir."
+        )
 
     # -------------------------------------------------
     # TAKIM BAZLI TEHDİT
