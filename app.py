@@ -3,7 +3,9 @@ import streamlit as st
 import requests
 import re
 import time
+import unicodedata
 from datetime import datetime
+from difflib import SequenceMatcher
 
 st.set_page_config(
     page_title="Canlı Maç Gol Analizi",
@@ -13,290 +15,341 @@ st.set_page_config(
 
 st.markdown("""
 <style>
-.main {background-color:#0e1117;}
+.stApp {background:#0e1117;}
 .match-card {
     background:#1b2430;
-    padding:22px;
+    padding:24px;
     border-radius:15px;
     text-align:center;
     border:1px solid #303b49;
 }
-.team-name {font-size:20px;font-weight:700;}
-.score {font-size:42px;font-weight:800;}
+.score {font-size:46px;font-weight:800;}
+.team {font-size:20px;font-weight:700;}
 .small {color:#aab4c3;font-size:13px;}
-.pressure-title {font-size:18px;font-weight:700;}
 </style>
 """, unsafe_allow_html=True)
 
 st.title("⚽ Canlı Maç Gol Analizi")
-st.caption("SofaScore bağlantısı üzerinden canlı skor, baskı ve gol tehdidi")
+st.caption("SofaScore / Flashscore bağlantısı → API-Football canlı veri eşleştirmesi")
 
-DEFAULT_URL = (
-    "https://www.sofascore.com/tr/football/match/"
-    "sporting-delhi-odisha-fc/RQubsPLHc#id:17212476"
+# API anahtarı: Streamlit Secrets içinden okunur.
+API_KEY = (
+    st.secrets.get("API_FOOTBALL_KEY", None)
+    or st.secrets.get("API_FOOTBALL_API_KEY", None)
+    or st.secrets.get("APIFOOTBALL_KEY", None)
 )
 
-if "match_url" not in st.session_state:
-    st.session_state.match_url = DEFAULT_URL
+BASE_URL = "https://v3.football.api-sports.io"
 
-if "match_id" not in st.session_state:
-    st.session_state.match_id = "17212476"
+if not API_KEY:
+    st.error("API anahtarı bulunamadı.")
+    st.info(
+        "Streamlit Secrets bölümüne şu şekilde ekle:\n\n"
+        'API_FOOTBALL_KEY = "API-FOOTBALL ANAHTARIN"'
+    )
+    st.stop()
+
+if "match_url" not in st.session_state:
+    st.session_state.match_url = ""
+
+if "selected_fixture" not in st.session_state:
+    st.session_state.selected_fixture = None
 
 with st.form("match_form"):
     url_input = st.text_input(
-        "SofaScore maç bağlantısını yapıştır",
-        value=st.session_state.match_url
+        "SofaScore veya Flashscore maç bağlantısını yapıştır",
+        value=st.session_state.match_url,
+        placeholder="https://www.sofascore.com/..."
     )
-    submitted = st.form_submit_button("Maçı analiz et")
+    submitted = st.form_submit_button(
+        "Maçı bul ve analiz et",
+        use_container_width=True
+    )
 
-if submitted:
-    match = re.search(r"(?:id:|/)(\d{6,})(?:\D|$)", url_input)
-    if match:
-        st.session_state.match_url = url_input
-        st.session_state.match_id = match.group(1)
-        st.success("Maç bağlantısı alındı.")
-    else:
-        st.error("Maç ID'si bulunamadı. SofaScore maç bağlantısını kontrol et.")
+def normalize(text):
+    text = str(text or "").lower()
+    text = unicodedata.normalize("NFKD", text)
+    text = "".join(c for c in text if not unicodedata.combining(c))
+    text = re.sub(r"[^a-z0-9 ]", " ", text)
+    return " ".join(text.split())
 
-def get_json(url):
-    headers = {
-        "User-Agent": (
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-            "AppleWebKit/537.36 Chrome/130.0.0.0 Safari/537.36"
-        ),
-        "Accept": "application/json, text/plain, */*",
-        "Referer": "https://www.sofascore.com/"
+def get_slug(url):
+    url = url.split("#")[0].split("?")[0]
+    parts = [p for p in url.rstrip("/").split("/") if p]
+
+    candidates = []
+    for part in parts:
+        p = normalize(part)
+        if "-" in part and not p.isdigit():
+            if p not in ["football", "match"]:
+                candidates.append(p)
+
+    if not candidates:
+        return ""
+
+    return candidates[-1]
+
+def api_request(endpoint, params=None):
+    try:
+        response = requests.get(
+            BASE_URL + endpoint,
+            headers={"x-apisports-key": API_KEY},
+            params=params or {},
+            timeout=20
+        )
+
+        if response.status_code == 429:
+            return None, "API istek kotası dolmuş olabilir (HTTP 429)."
+
+        if response.status_code in [401, 403]:
+            return None, "API anahtarı geçersiz veya erişim yetkisi yok."
+
+        if response.status_code != 200:
+            return None, f"API HTTP hatası: {response.status_code}"
+
+        data = response.json()
+
+        if data.get("errors"):
+            return None, str(data["errors"])
+
+        return data, None
+
+    except requests.RequestException as exc:
+        return None, str(exc)
+
+@st.cache_data(ttl=1800, show_spinner=False)
+def get_live_fixtures(api_key):
+    try:
+        response = requests.get(
+            BASE_URL + "/fixtures",
+            headers={"x-apisports-key": api_key},
+            params={"live": "all"},
+            timeout=20
+        )
+
+        if response.status_code != 200:
+            return None, f"HTTP {response.status_code}"
+
+        data = response.json()
+
+        if data.get("errors"):
+            return None, str(data["errors"])
+
+        return data.get("response", []), None
+
+    except Exception as exc:
+        return None, str(exc)
+
+@st.cache_data(ttl=1800, show_spinner=False)
+def get_fixture_statistics(api_key, fixture_id):
+    try:
+        response = requests.get(
+            BASE_URL + "/fixtures/statistics",
+            headers={"x-apisports-key": api_key},
+            params={"fixture": fixture_id},
+            timeout=20
+        )
+
+        if response.status_code != 200:
+            return None, f"HTTP {response.status_code}"
+
+        data = response.json()
+
+        if data.get("errors"):
+            return None, str(data["errors"])
+
+        return data.get("response", []), None
+
+    except Exception as exc:
+        return None, str(exc)
+
+def find_match(fixtures, slug):
+    if not fixtures:
+        return None
+
+    slug_norm = normalize(slug)
+    slug_words = set(slug_norm.split())
+
+    best_match = None
+    best_score = 0
+
+    ignored = {
+        "fc", "cf", "sc", "afc", "club", "united",
+        "city", "football", "team"
     }
 
-    last_error = None
+    for fixture in fixtures:
+        teams = fixture.get("teams", {})
+        home = teams.get("home", {}).get("name", "")
+        away = teams.get("away", {}).get("name", "")
 
-    for base in [
-        "https://www.sofascore.com/api/v1",
-        "https://api.sofascore.com/api/v1"
-    ]:
-        try:
-            response = requests.get(
-                base + url,
-                headers=headers,
-                timeout=12
-            )
+        home_words = set(normalize(home).split()) - ignored
+        away_words = set(normalize(away).split()) - ignored
 
-            if response.status_code == 200:
-                return response.json(), None
+        if not home_words or not away_words:
+            continue
 
-            last_error = f"HTTP {response.status_code}"
+        home_match = len(home_words & slug_words) / len(home_words)
+        away_match = len(away_words & slug_words) / len(away_words)
 
-        except requests.RequestException as exc:
-            last_error = str(exc)
-        except ValueError:
-            last_error = "Sunucu geçerli JSON verisi döndürmedi."
+        combined = normalize(home + " " + away)
+        reverse = normalize(away + " " + home)
 
-    return None, last_error or "Veri alınamadı."
+        sequence_score = max(
+            SequenceMatcher(None, slug_norm, combined).ratio(),
+            SequenceMatcher(None, slug_norm, reverse).ratio()
+        )
 
-def number(value):
-    if value is None:
-        return 0.0
+        score = (home_match + away_match) / 2
 
-    try:
-        text_value = str(value).replace("%", "").replace(",", ".")
-        found = re.search(r"-?\d+(?:\.\d+)?", text_value)
-        return float(found.group()) if found else 0.0
-    except Exception:
-        return 0.0
+        if score > best_score:
+            best_score = score
+            best_match = fixture
 
-def get_statistics(data):
+        if home_match >= 0.7 and away_match >= 0.7:
+            return fixture
+
+    if best_score >= 0.65:
+        return best_match
+
+    return None
+
+def parse_stats(data):
     result = {}
 
-    if not isinstance(data, dict):
+    if not data:
         return result
 
-    periods = data.get("statistics", [])
+    for team_data in data:
+        team_name = team_data.get("team", {}).get("name", "")
+        team_stats = {}
 
-    if isinstance(periods, dict):
-        periods = periods.get("statistics", [])
+        for item in team_data.get("statistics", []):
+            name = normalize(item.get("type", ""))
+            value = item.get("value")
 
-    if not isinstance(periods, list):
-        return result
+            if value is None:
+                number = 0
+            else:
+                found = re.search(r"\d+(?:\.\d+)?", str(value))
+                number = float(found.group()) if found else 0
 
-    selected = None
-
-    for period in periods:
-        if period.get("period") == "ALL":
-            selected = period
-            break
-
-    if selected is None and periods:
-        selected = periods[0]
-
-    if not selected:
-        return result
-
-    for group in selected.get("groups", []):
-        for item in group.get("statisticsItems", []):
-            name = str(item.get("name", "")).lower()
-            home = number(item.get("home"))
-            away = number(item.get("away"))
-
-            if "total shots" in name or "shots total" in name:
-                result["shots"] = (home, away)
-
-            elif "shots on target" in name or "shot on target" in name:
-                result["on_target"] = (home, away)
-
-            elif "corner" in name:
-                result["corners"] = (home, away)
-
-            elif "ball possession" in name or "possession" in name:
-                result["possession"] = (home, away)
-
+            if "total shots" in name:
+                team_stats["shots"] = number
+            elif "shots on goal" in name or "shots on target" in name:
+                team_stats["target"] = number
+            elif "corner kicks" in name:
+                team_stats["corners"] = number
+            elif "ball possession" in name:
+                team_stats["possession"] = number
+            elif "shots insidebox" in name or "shots inside box" in name:
+                team_stats["inside"] = number
             elif "big chances" in name:
-                result["big_chances"] = (home, away)
-
-            elif "shots inside box" in name:
-                result["inside_box"] = (home, away)
-
+                team_stats["big"] = number
             elif "dangerous attacks" in name:
-                result["dangerous"] = (home, away)
+                team_stats["dangerous"] = number
+
+        result[team_name] = team_stats
 
     return result
 
-def calculate_analysis(stats):
-    shots = stats.get("shots", (0, 0))
-    target = stats.get("on_target", (0, 0))
-    corners = stats.get("corners", (0, 0))
-    possession = stats.get("possession", (0, 0))
-    big = stats.get("big_chances", (0, 0))
-    inside = stats.get("inside_box", (0, 0))
-    dangerous = stats.get("dangerous", (0, 0))
+def calculate(stats, home, away):
+    h = stats.get(home, {})
+    a = stats.get(away, {})
 
-    pressure = [0.0, 0.0]
-    threat = [0.0, 0.0]
+    keys = [
+        "shots", "target", "corners",
+        "possession", "inside", "big", "dangerous"
+    ]
 
-    for i in range(2):
+    home_values = {k: h.get(k, 0) for k in keys}
+    away_values = {k: a.get(k, 0) for k in keys}
+
+    pressure = [0, 0]
+    threat = [0, 0]
+
+    for i, values in enumerate([home_values, away_values]):
         pressure[i] = (
-            shots[i] * 2.0
-            + target[i] * 4.0
-            + corners[i] * 1.5
-            + possession[i] * 0.08
-            + dangerous[i] * 0.25
-            + big[i] * 5.0
+            values["shots"] * 2
+            + values["target"] * 4
+            + values["corners"] * 1.5
+            + values["possession"] * 0.08
+            + values["dangerous"] * 0.25
+            + values["big"] * 5
         )
 
         threat[i] = (
-            target[i] * 5.0
-            + big[i] * 8.0
-            + inside[i] * 1.5
-            + shots[i] * 0.8
+            values["target"] * 5
+            + values["big"] * 8
+            + values["inside"] * 1.5
+            + values["shots"] * 0.8
         )
 
-    p_total = sum(pressure)
-    t_total = sum(threat)
+    def percentages(values):
+        total = sum(values)
+        if total == 0:
+            return [50, 50]
+        return [round(v / total * 100) for v in values]
 
-    pressure_pct = [
-        round(pressure[0] / p_total * 100) if p_total else 50,
-        round(pressure[1] / p_total * 100) if p_total else 50
-    ]
-
-    threat_pct = [
-        round(threat[0] / t_total * 100) if t_total else 50,
-        round(threat[1] / t_total * 100) if t_total else 50
-    ]
-
-    return pressure_pct, threat_pct
-
-def get_minute(event):
-    status = event.get("status", {})
-    description = status.get("description", "")
-    time_data = event.get("time", {})
-
-    start = time_data.get("currentPeriodStartTimestamp")
-
-    if start:
-        try:
-            elapsed = int(time.time() - int(start))
-            minute = max(0, elapsed // 60)
-
-            if description.lower() in ["1st half", "first half"]:
-                return f"{minute}'"
-
-            if description.lower() in ["2nd half", "second half"]:
-                return f"{45 + minute}'"
-
-            if description.lower() in ["extra time", "1st extra time"]:
-                return f"{90 + minute}'"
-
-        except Exception:
-            pass
-
-    return description or status.get("type", "Bilinmiyor")
+    return percentages(pressure), percentages(threat)
 
 def show_match():
-    match_id = st.session_state.match_id
-
-    event_data, event_error = get_json(f"/event/{match_id}")
-
-    if not event_data:
-        st.error("SofaScore maç bilgisi alınamadı.")
-        st.warning(
-            f"Bağlantı hatası: {event_error}. "
-            "SofaScore erişimi engellemiş olabilir. Biraz sonra tekrar dene."
-        )
+    if not st.session_state.selected_fixture:
+        st.info("Bir maç bağlantısı yapıştırıp Maçı bul ve analiz et düğmesine bas.")
         return
 
-    event = event_data.get("event", event_data)
+    fixture = st.session_state.selected_fixture
 
-    home = event.get("homeTeam", {}).get("name", "Ev sahibi")
-    away = event.get("awayTeam", {}).get("name", "Deplasman")
+    fixture_id = fixture["fixture"]["id"]
+    home = fixture["teams"]["home"]["name"]
+    away = fixture["teams"]["away"]["name"]
 
-    home_score = event.get("homeScore", {}).get("current", 0)
-    away_score = event.get("awayScore", {}).get("current", 0)
+    goals = fixture.get("goals", {})
+    home_score = goals.get("home")
+    away_score = goals.get("away")
 
-    status = event.get("status", {})
-    status_type = status.get("type", "")
-    status_desc = status.get("description", "")
+    status = fixture["fixture"]["status"]
+    elapsed = status.get("elapsed")
+    status_short = status.get("short", "")
 
-    minute = get_minute(event)
+    minute = f"{elapsed}'" if elapsed is not None else status_short
+
+    league = fixture.get("league", {}).get("name", "Futbol")
 
     st.markdown(
         f"""
         <div class="match-card">
-            <div class="small">{event.get("tournament", {}).get("name", "Futbol")}</div>
-            <div style="display:flex;justify-content:space-around;align-items:center;margin-top:15px;">
-                <div class="team-name">{home}</div>
+            <div class="small">{league}</div>
+            <div style="display:flex;justify-content:space-around;
+            align-items:center;margin-top:18px;">
+                <div class="team">{home}</div>
                 <div class="score">{home_score} - {away_score}</div>
-                <div class="team-name">{away}</div>
+                <div class="team">{away}</div>
             </div>
-            <div style="color:#42d392;font-size:17px;font-weight:700;margin-top:10px;">
-                {minute} · {status_desc}
+            <div style="color:#42d392;font-size:18px;
+            font-weight:700;margin-top:12px;">
+                {minute} · CANLI
             </div>
         </div>
         """,
         unsafe_allow_html=True
     )
 
-    if status_type not in ["inprogress", "live"]:
-        st.info("Bu karşılaşma şu anda canlı görünmüyor. Veriler maç durumuna göre değişebilir.")
-    
-    stats_data, stats_error = get_json(
-        f"/event/{match_id}/statistics"
-    )
+    stats_data, error = get_fixture_statistics(API_KEY, fixture_id)
 
     if not stats_data:
-        st.warning(
-            "Skor alındı ancak canlı istatistikler alınamadı. "
-            f"Detay: {stats_error}"
-        )
+        st.warning("Maç bulundu ancak istatistik verisi alınamadı.")
+        if error:
+            st.caption(error)
         return
 
-    stats = get_statistics(stats_data)
+    stats = parse_stats(stats_data)
 
     if not stats:
-        st.warning(
-            "Bu maç için henüz analiz yapmaya yetecek istatistik verisi gelmedi."
-        )
+        st.warning("Bu maçta analiz için yeterli istatistik bulunamadı.")
         return
 
-    pressure, threat = calculate_analysis(stats)
+    pressure, threat = calculate(stats, home, away)
 
     st.divider()
     st.subheader("🔥 Takım baskısı")
@@ -314,11 +367,11 @@ def show_match():
         st.metric("Baskı endeksi", f"%{pressure[1]}")
 
     if pressure[0] > pressure[1]:
-        st.success(f"Şu an daha baskılı görünen takım: {home}")
+        st.success(f"Daha baskılı takım: {home}")
     elif pressure[1] > pressure[0]:
-        st.success(f"Şu an daha baskılı görünen takım: {away}")
+        st.success(f"Daha baskılı takım: {away}")
     else:
-        st.info("İki takımın baskı endeksi birbirine yakın.")
+        st.info("İki takımın baskısı birbirine yakın.")
 
     st.divider()
     st.subheader("⚽ Göreceli gol tehdidi")
@@ -337,30 +390,61 @@ def show_match():
 
     st.caption(
         "Bu yüzdeler gerçek gol olasılığı değildir. "
-        "Mevcut şut, isabetli şut, korner ve diğer erişilebilir "
-        "istatistiklerden oluşturulan göreceli göstergelerdir."
+        "Erişilebilen maç istatistiklerinden hesaplanan göreceli göstergelerdir."
     )
-
-    if not any(key in stats for key in ["shots", "on_target", "big_chances", "dangerous"]):
-        st.warning(
-            "İstatistiklerin bir kısmı eksik. Bu nedenle baskı ve tehdit "
-            "göstergeleri sınırlı veriyle hesaplanmış olabilir."
-        )
 
     st.caption(
-        f"Son veri kontrolü: {datetime.now().strftime('%H:%M:%S')} "
-        "| Otomatik yenileme: 30 saniye"
+        "Son kontrol: " + datetime.now().strftime("%H:%M:%S")
+        + " | Veriler önbellek nedeniyle en fazla 30 dakika eski olabilir."
     )
 
-if hasattr(st, "fragment"):
-    @st.fragment(run_every="30s")
-    def live_panel():
-        show_match()
+if submitted:
+    if not url_input.strip():
+        st.error("Önce maç bağlantısını yapıştır.")
+    else:
+        slug = get_slug(url_input)
 
-    live_panel()
-else:
-    st.warning(
-        "Otomatik yenileme için Streamlit sürümünü güncelle: "
-        "pip install --upgrade streamlit"
-    )
+        if not slug:
+            st.error("Bağlantıdan takım isimleri okunamadı.")
+        else:
+            st.session_state.match_url = url_input
+            st.session_state.selected_fixture = None
+
+            with st.spinner("Canlı maçlar kontrol ediliyor..."):
+                fixtures, error = get_live_fixtures(API_KEY)
+
+            if fixtures is None:
+                st.error("Canlı maç listesi alınamadı.")
+                st.warning(str(error))
+
+            elif not fixtures:
+                st.warning(
+                    "API-Football şu anda canlı maç döndürmüyor. "
+                    "Bu maçın API kapsamı dışında olması da mümkündür."
+                )
+
+            else:
+                found = find_match(fixtures, slug)
+
+                if found:
+                    st.session_state.selected_fixture = found
+                    st.success("Canlı maç bulundu.")
+                else:
+                    st.error(
+                        "Bu bağlantıdaki takımlar API-Football canlı "
+                        "maç listesinde eşleşmedi."
+                    )
+                    st.info(
+                        "Maç API'de olmayabilir, lig kapsam dışında olabilir "
+                        "veya bağlantıdaki takım isimleri farklı yazılmış olabilir."
+                    )
+
+if st.session_state.selected_fixture:
     show_match()
+
+st.divider()
+st.caption(
+    "Not: Ücretsiz API kotasını korumak için canlı maç ve istatistik "
+    "istekleri 30 dakika önbelleğe alınır. Gerçek gol garantisi veya "
+    "kesin gol olasılığı sunulmaz."
+)
