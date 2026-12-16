@@ -4,9 +4,9 @@ import requests
 import os
 from datetime import datetime
 
-# ==========================================
-# SAYFA AYARLARI
-# ==========================================
+# =====================================
+# SAYFA
+# =====================================
 
 st.set_page_config(
     page_title="Canlı Maç Gol Analizi",
@@ -17,46 +17,39 @@ st.set_page_config(
 BASE_URL = "https://api.sportmonks.com/v3/football"
 
 st.title("⚽ Canlı Maç Gol Analizi")
-st.caption("Canlı maçları seç ve takım baskısını incele.")
+st.caption("Canlı maç seçimi • Takım baskısı • Gol tehdidi")
 
-# ==========================================
+# =====================================
 # API ANAHTARI
-# ==========================================
+# =====================================
 
 try:
-    API_TOKEN = st.secrets.get("SPORTMONKS_API_TOKEN", "")
+    TOKEN = st.secrets.get("SPORTMONKS_API_TOKEN", "")
 except Exception:
-    API_TOKEN = os.getenv("SPORTMONKS_API_TOKEN", "")
+    TOKEN = os.getenv("SPORTMONKS_API_TOKEN", "")
 
-if not API_TOKEN:
-    st.error(
-        "Sportmonks API anahtarı bulunamadı. "
-        "Secrets bölümünde SPORTMONKS_API_TOKEN tanımlı olmalı."
-    )
+if not TOKEN:
+    st.error("SPORTMONKS_API_TOKEN bulunamadı. Streamlit Secrets bölümünü kontrol et.")
     st.stop()
 
-HEADERS = {
-    "Authorization": API_TOKEN,
-    "Accept": "application/json"
-}
 
-# ==========================================
-# API İSTEKLERİ
-# ==========================================
+# =====================================
+# API İSTEĞİ
+# =====================================
 
 def api_get(endpoint, params=None):
     try:
         response = requests.get(
             BASE_URL + endpoint,
-            headers=HEADERS,
+            headers={"Authorization": TOKEN},
             params=params or {},
-            timeout=20
+            timeout=25
         )
 
         try:
             data = response.json()
         except Exception:
-            data = {"message": response.text[:1000]}
+            data = {"message": response.text[:2000]}
 
         return response.status_code, data
 
@@ -64,119 +57,87 @@ def api_get(endpoint, params=None):
         return 0, {"message": str(error)}
 
 
+# =====================================
+# CANLI MAÇLAR
+# =====================================
+
 @st.cache_data(ttl=30, show_spinner=False)
-def get_live_matches():
-    status, payload = api_get(
-        "/livescores",
+def load_live_matches():
+    return api_get(
+        "/livescores/inplay",
         {
             "include": "participants;scores;state;league"
         }
     )
 
-    if status != 200:
-        return status, [], payload
 
-    matches = payload.get("data", [])
-
-    if not isinstance(matches, list):
-        matches = []
-
-    return status, matches, payload
-
+# =====================================
+# MAÇIN PRESSURE INDEX VERİSİ
+# =====================================
 
 @st.cache_data(ttl=30, show_spinner=False)
-def get_pressure(fixture_id):
-    status, payload = api_get(
+def load_pressure(fixture_id):
+    return api_get(
         f"/fixtures/{fixture_id}",
         {
             "include": "pressure;participants;scores;state;league"
         }
     )
 
-    if status != 200:
-        return status, {}, payload
 
-    fixture = payload.get("data", {})
+# =====================================
+# MAÇ BİLGİLERİ
+# =====================================
 
-    if not isinstance(fixture, dict):
-        fixture = {}
-
-    return status, fixture, payload
-
-
-# ==========================================
-# TAKIM BİLGİLERİ
-# ==========================================
-
-def get_participants(match):
+def team_names(match):
     participants = match.get("participants", [])
-
-    if not isinstance(participants, list):
-        return []
-
-    return participants
-
-
-def get_team_names(match):
-    participants = get_participants(match)
 
     home = "Ev sahibi"
     away = "Deplasman"
 
-    for participant in participants:
-        name = participant.get("name", "Bilinmeyen takım")
-        meta = participant.get("meta", {})
-        location = ""
-
-        if isinstance(meta, dict):
-            location = str(meta.get("location", "")).lower()
+    for team in participants:
+        meta = team.get("meta") or {}
+        location = str(meta.get("location", "")).lower()
 
         if location == "home":
-            home = name
+            home = team.get("name", home)
         elif location == "away":
-            away = name
+            away = team.get("name", away)
 
-    if home == "Ev sahibi" and len(participants) >= 1:
+    if home == "Ev sahibi" and len(participants) > 0:
         home = participants[0].get("name", home)
 
-    if away == "Deplasman" and len(participants) >= 2:
+    if away == "Deplasman" and len(participants) > 1:
         away = participants[1].get("name", away)
 
     return home, away
 
 
-def get_score(match):
+def match_score(match):
     scores = match.get("scores", [])
+    participants = match.get("participants", [])
+
+    home_id = None
+    away_id = None
+
+    for team in participants:
+        meta = team.get("meta") or {}
+        location = str(meta.get("location", "")).lower()
+
+        if location == "home":
+            home_id = team.get("id")
+        elif location == "away":
+            away_id = team.get("id")
 
     home_score = 0
     away_score = 0
 
-    if not isinstance(scores, list):
-        return home_score, away_score
-
-    participants = get_participants(match)
-    home_id = None
-    away_id = None
-
-    for participant in participants:
-        meta = participant.get("meta", {})
-        location = ""
-
-        if isinstance(meta, dict):
-            location = str(meta.get("location", "")).lower()
-
-        if location == "home":
-            home_id = participant.get("id")
-        elif location == "away":
-            away_id = participant.get("id")
-
     for item in scores:
-        if str(item.get("description", "")).upper() != "CURRENT":
+        if item.get("description") != "CURRENT":
             continue
 
-        score_data = item.get("score", {})
-        goals = score_data.get("goals", 0) if isinstance(score_data, dict) else 0
-
+        score_data = item.get("score") or {}
+        goals = score_data.get("goals", 0)
         participant_id = item.get("participant_id")
 
         if participant_id == home_id:
@@ -187,159 +148,161 @@ def get_score(match):
     return home_score, away_score
 
 
-def get_league_name(match):
-    league = match.get("league", {})
-
-    if isinstance(league, dict):
-        return league.get("name", "Lig bilgisi yok")
-
-    return "Lig bilgisi yok"
-
-
-def get_match_state(match):
-    state = match.get("state", {})
-
-    if isinstance(state, dict):
-        return state.get("name", "Canlı")
-
-    return "Canlı"
+def match_minute(match):
+    state = match.get("state") or {}
+    return (
+        match.get("minute")
+        or match.get("time", {}).get("minute")
+        or state.get("name")
+        or "Canlı"
+    )
 
 
-# ==========================================
-# PRESSURE INDEX ANALİZİ
-# ==========================================
+def league_name(match):
+    league = match.get("league") or {}
+    return league.get("name", "Lig bilgisi yok")
 
-def analyze_pressure(fixture):
+
+# =====================================
+# BASKI ANALİZİ
+# =====================================
+
+def pressure_analysis(fixture):
     records = fixture.get("pressure", [])
 
     if not isinstance(records, list) or not records:
         return None
 
-    participants = get_participants(fixture)
+    participants = fixture.get("participants", [])
 
     teams = {}
 
-    for participant in participants:
-        teams[participant.get("id")] = participant.get(
-            "name", "Bilinmeyen takım"
-        )
+    for team in participants:
+        teams[team.get("id")] = team.get("name", "Bilinmeyen takım")
 
-    valid_records = []
+    if len(teams) < 2:
+        return None
+
+    valid = []
 
     for record in records:
         try:
-            minute = int(record.get("minute", 0))
-            value = float(record.get("pressure", 0))
-            participant_id = record.get("participant_id")
-
-            if participant_id in teams:
-                valid_records.append({
-                    "minute": minute,
-                    "pressure": value,
-                    "participant_id": participant_id
-                })
-        except (TypeError, ValueError):
+            valid.append({
+                "minute": int(record["minute"]),
+                "team_id": record["participant_id"],
+                "value": float(record["pressure"])
+            })
+        except (KeyError, TypeError, ValueError):
             continue
 
-    if not valid_records:
+    if not valid:
         return None
 
-    latest_minute = max(item["minute"] for item in valid_records)
+    latest_minute = max(item["minute"] for item in valid)
     start_minute = max(0, latest_minute - 4)
 
     recent = [
-        item for item in valid_records
+        item for item in valid
         if start_minute <= item["minute"] <= latest_minute
     ]
 
     averages = {}
 
-    for participant_id, team_name in teams.items():
+    for team_id in teams:
         values = [
-            item["pressure"]
+            item["value"]
             for item in recent
-            if item["participant_id"] == participant_id
+            if item["team_id"] == team_id
         ]
 
         if values:
-            averages[participant_id] = sum(values) / len(values)
+            averages[team_id] = sum(values) / len(values)
 
     if len(averages) < 2:
         return None
 
-    ordered = list(averages.items())
+    results = []
 
-    first_id, first_value = ordered[0]
-    second_id, second_value = ordered[1]
+    for team_id, value in averages.items():
+        results.append({
+            "name": teams[team_id],
+            "value": round(value, 1)
+        })
+
+    results.sort(key=lambda x: x["value"], reverse=True)
 
     return {
         "minute": latest_minute,
-        "first_name": teams[first_id],
-        "first_value": round(first_value, 1),
-        "second_name": teams[second_id],
-        "second_value": round(second_value, 1)
+        "leading": results[0],
+        "other": results[1]
     }
 
 
-# ==========================================
+# =====================================
 # YENİLEME
-# ==========================================
+# =====================================
 
-col1, col2 = st.columns([1, 2])
+col1, col2 = st.columns(2)
 
 with col1:
     if st.button("🔄 Maçları yenile", use_container_width=True):
-        get_live_matches.clear()
-        get_pressure.clear()
+        load_live_matches.clear()
+        load_pressure.clear()
         st.rerun()
 
 with col2:
-    st.caption("Veriler yaklaşık 30 saniyelik önbellekle yenilenir.")
+    st.caption("Veriler 30 saniyede bir önbellekten yenilenir.")
 
-# ==========================================
-# CANLI MAÇLARI GETİR
-# ==========================================
+# =====================================
+# CANLI MAÇLARI AL
+# =====================================
 
-with st.spinner("Canlı maçlar yükleniyor..."):
-    status, matches, raw_live = get_live_matches()
+with st.spinner("Canlı maçlar getiriliyor..."):
+    live_status, live_payload = load_live_matches()
 
-if status == 401:
-    st.error("API anahtarı geçersiz. Sportmonks token bilgini kontrol et.")
+if live_status == 401:
+    st.error("API anahtarı geçersiz. Sportmonks token bilgisini kontrol et.")
     st.stop()
 
-if status == 403:
-    st.error(
-        "Sportmonks bu isteğe izin vermedi. "
-        "Aboneliğinin canlı maç erişimini kontrol et."
-    )
+if live_status == 403:
+    st.error("Hesabının canlı maç erişim izni bulunmuyor veya abonelik kapsamı yetersiz.")
+    with st.expander("API hata yanıtı"):
+        st.json(live_payload)
     st.stop()
 
-if status == 429:
-    st.error("API istek limitine ulaşılmış olabilir.")
+if live_status == 429:
+    st.error("API kullanım limitine ulaşıldı.")
     st.stop()
 
-if status != 200:
-    st.error(f"API bağlantı hatası. HTTP kodu: {status}")
-    with st.expander("Hata ayrıntısı"):
-        st.json(raw_live)
+if live_status != 200:
+    st.error(f"API bağlantı hatası: HTTP {live_status}")
+    with st.expander("API yanıtı"):
+        st.json(live_payload)
     st.stop()
+
+matches = live_payload.get("data", [])
+
+if not isinstance(matches, list):
+    matches = []
 
 st.metric("Canlı maç sayısı", len(matches))
 
 if not matches:
     st.warning(
-        "Sportmonks şu anda hesabının erişebildiği liglerde "
-        "canlı maç döndürmüyor."
+        "Şu anda hesabının erişebildiği liglerde canlı maç bulunamadı."
     )
-    with st.expander("API yanıtını kontrol et"):
-        st.json(raw_live)
+
+    with st.expander("Sportmonks ham yanıtı"):
+        st.json(live_payload)
+
     st.stop()
 
-# ==========================================
-# MAÇ SEÇİMİ
-# ==========================================
 
-match_options = {}
+# =====================================
+# MAÇ SEÇİMİ
+# =====================================
+
+options = {}
 
 for match in matches:
     fixture_id = match.get("id")
@@ -347,142 +310,131 @@ for match in matches:
     if not fixture_id:
         continue
 
-    home, away = get_team_names(match)
-    home_score, away_score = get_score(match)
-    league = get_league_name(match)
+    home, away = team_names(match)
+    home_score, away_score = match_score(match)
 
     label = (
         f"{home} {home_score}-{away_score} {away} "
-        f"| {league} | ID: {fixture_id}"
+        f"| {league_name(match)} | {fixture_id}"
     )
 
-    match_options[label] = match
+    options[label] = match
 
-if not match_options:
-    st.warning("Maçların kimlik bilgileri alınamadı.")
+if not options:
+    st.warning("API maç döndürdü ancak maç kimlikleri bulunamadı.")
     st.stop()
 
 selected_label = st.selectbox(
-    "Analiz etmek istediğin maçı seç:",
-    list(match_options.keys()),
+    "Analiz edilecek maçı seç:",
+    list(options.keys()),
     key="selected_match"
 )
 
-selected_match = match_options[selected_label]
-fixture_id = selected_match.get("id")
+selected_match = options[selected_label]
+fixture_id = selected_match["id"]
 
-# ==========================================
-# SEÇİLEN MAÇ
-# ==========================================
+home, away = team_names(selected_match)
+home_score, away_score = match_score(selected_match)
 
-home, away = get_team_names(selected_match)
-home_score, away_score = get_score(selected_match)
+# =====================================
+# MAÇ EKRANI
+# =====================================
 
 st.divider()
-st.subheader("🏟️ " + home + " - " + away)
+st.subheader(f"🏟️ {home} - {away}")
 
 a, b, c = st.columns(3)
 
 a.metric("Skor", f"{home_score} - {away_score}")
-b.metric("Maç durumu", get_match_state(selected_match))
-c.metric("Lig", get_league_name(selected_match))
+b.metric("Dakika / durum", str(match_minute(selected_match)))
+c.metric("Lig", league_name(selected_match))
 
-# ==========================================
-# PRESSURE INDEX VERİSİ
-# ==========================================
+# =====================================
+# PRESSURE INDEX
+# =====================================
 
-with st.spinner("Takım baskı verileri alınıyor..."):
-    pressure_status, fixture, raw_pressure = get_pressure(fixture_id)
-
-if pressure_status == 401:
-    st.error("Sportmonks API anahtarı doğrulanamadı.")
-    st.stop()
+with st.spinner("Takım baskısı analiz ediliyor..."):
+    pressure_status, pressure_payload = load_pressure(fixture_id)
 
 if pressure_status == 403:
     st.error(
-        "Pressure Index verisine erişim izni yok. "
-        "Sportmonks hesabında Pressure Index aboneliğinin aktif "
-        "olduğunu kontrol et."
+        "Pressure Index erişimi kapalı. "
+        "Sportmonks hesabında Pressure Index eklentisinin aktif olması gerekiyor."
     )
     with st.expander("API yanıtı"):
-        st.json(raw_pressure)
+        st.json(pressure_payload)
     st.stop()
 
 if pressure_status != 200:
-    st.error(f"Pressure Index isteği başarısız. HTTP: {pressure_status}")
+    st.error(f"Maç analiz verisi alınamadı. HTTP: {pressure_status}")
     with st.expander("API yanıtı"):
-        st.json(raw_pressure)
+        st.json(pressure_payload)
     st.stop()
 
-analysis = analyze_pressure(fixture)
+fixture = pressure_payload.get("data", {})
+analysis = pressure_analysis(fixture)
 
 if not analysis:
     st.warning(
-        "Bu maç için Pressure Index verisi henüz gelmedi "
-        "veya hesabının erişiminde bulunmuyor."
+        "Bu maç için Pressure Index verisi henüz bulunmuyor. "
+        "Eklenti erişimini ve maç kapsamını kontrol et."
     )
 
-    with st.expander("Pressure Index API yanıtı"):
-        st.json(raw_pressure)
+    with st.expander("Pressure Index ham yanıtı"):
+        st.json(pressure_payload)
 
     st.stop()
 
-# ==========================================
-# SONUÇ EKRANI
-# ==========================================
+# =====================================
+# SONUÇ
+# =====================================
+
+leading = analysis["leading"]
+other = analysis["other"]
 
 st.divider()
-st.subheader("🔥 Takım baskısı")
+st.subheader("🔥 Canlı takım baskısı")
 
 st.caption(
-    f"Son {5} maç dakikasındaki Pressure Index ortalaması "
-    f"| Veri dakikası: {analysis['minute']}'"
+    f"Son 5 dakikanın baskı ortalaması | "
+    f"Son veri dakikası: {analysis['minute']}'"
 )
-
-first_name = analysis["first_name"]
-first_value = analysis["first_value"]
-
-second_name = analysis["second_name"]
-second_value = analysis["second_value"]
-
-first_value = max(0, min(100, first_value))
-second_value = max(0, min(100, second_value))
 
 left, right = st.columns(2)
 
 with left:
-    st.markdown("### " + first_name)
-    st.metric("Baskı endeksi", f"{first_value:.1f}/100")
-    st.progress(int(first_value))
+    st.markdown(f"### {leading['name']}")
+    st.metric("Baskı endeksi", f"{leading['value']:.1f}/100")
+    st.progress(int(max(0, min(100, leading["value"]))))
 
 with right:
-    st.markdown("### " + second_name)
-    st.metric("Baskı endeksi", f"{second_value:.1f}/100")
-    st.progress(int(second_value))
+    st.markdown(f"### {other['name']}")
+    st.metric("Baskı endeksi", f"{other['value']:.1f}/100")
+    st.progress(int(max(0, min(100, other["value"]))))
+
+difference = leading["value"] - other["value"]
 
 st.divider()
-st.subheader("🎯 Gol tehdidi değerlendirmesi")
+st.subheader("🎯 Gol tehdidi")
 
-difference = abs(first_value - second_value)
-
-if difference < 5:
-    st.info("İki takımın baskısı birbirine yakın. Belirgin üstünlük yok.")
-elif first_value > second_value:
-    st.success(f"🔥 {first_name} daha baskılı oynuyor.")
-else:
-    st.success(f"🔥 {second_name} daha baskılı oynuyor.")
-
-# Baskı değerleri yüzde olarak sunulmaz; yalnızca endeks göstergesidir.
 if difference >= 15:
-    st.write("Baskı farkı belirgin. Daha baskılı takımın gol tehdidi endeksi yüksek.")
+    st.success(f"🔥 {leading['name']} belirgin şekilde daha baskılı.")
 elif difference >= 5:
-    st.write("Bir takımın baskısı önde, ancak fark çok büyük değil.")
+    st.info(f"{leading['name']} baskıda önde, ancak fark sınırlı.")
 else:
-    st.write("Gol tehdidi açısından belirgin bir baskı üstünlüğü görünmüyor.")
+    st.info("İki takımın baskı seviyesi birbirine yakın.")
+
+st.write(
+    f"**Daha baskılı takım:** {leading['name']}"
+)
+
+st.write(
+    f"**Diğer takım:** {other['name']}"
+)
 
 st.caption(
-    "Pressure Index bir gol olasılığı değildir. Takımın hücum baskısını "
-    "ölçen 0-100 arası bir endekstir. Gol olacağını garanti etmez."
+    "Baskı endeksi gerçek gol olasılığı değildir. "
+    "Gol tehdidini değerlendirmeye yardımcı olan bir momentum göstergesidir."
 )
 
 st.caption(
