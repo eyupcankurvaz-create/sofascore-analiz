@@ -10,11 +10,11 @@ st.set_page_config(
     layout="wide"
 )
 
-API_URL = "https://api.pitchapi.dev/v1"
+BASE_URL = "https://api.pitchapi.dev"
 API_KEY = st.secrets.get("PITCHAPI_API_KEY", "")
 
 st.title("⚽ CANLI MAÇ GOL ANALİZİ")
-st.caption("Bütün canlı maçlar | xG tabanlı tahmini gol olasılıkları")
+st.caption("Bütün canlı maçlar | Takım gol ihtimalleri")
 
 if not API_KEY:
     st.error("PitchAPI anahtarı bulunamadı. Streamlit Secrets ayarını kontrol et.")
@@ -23,91 +23,110 @@ if not API_KEY:
 HEADERS = {"X-API-KEY": API_KEY}
 
 
-def api_request(path, params=None):
+def api_get(path, params=None):
     response = requests.get(
-        API_URL + path,
+        BASE_URL + path,
         headers=HEADERS,
         params=params,
         timeout=25
     )
 
     try:
-        payload = response.json()
+        result = response.json()
     except Exception:
-        raise Exception(f"API geçerli JSON döndürmedi. HTTP {response.status_code}")
+        raise Exception(
+            f"API geçerli JSON döndürmedi. HTTP {response.status_code}"
+        )
 
-    if not response.ok or "error" in payload:
-        error = payload.get("error", {})
-        message = error.get("message", f"HTTP {response.status_code}")
-        code = error.get("code", "")
-        raise Exception(f"{code}: {message}")
+    if not response.ok or "error" in result:
+        error = result.get("error", {})
+        if isinstance(error, dict):
+            message = error.get("message", str(error))
+            code = error.get("code", "")
+        else:
+            message = str(error)
+            code = ""
 
-    return payload.get("data", {})
+        raise Exception(f"{code} {message}")
+
+    return result.get("data", {})
 
 
 @st.cache_data(ttl=60, show_spinner=False)
-def get_today_matches():
-    today_utc = datetime.now(timezone.utc).date().isoformat()
-
-    data = api_request(
-        f"/date/{today_utc}",
-        params={"status": "played"}
+def get_matches(date_string):
+    return api_get(
+        f"/v1/date/{date_string}",
+        params={"status": "all"}
     )
 
-    return data.get("matches", [])
+
+@st.cache_data(ttl=60, show_spinner=False)
+def get_live_data(match_id):
+    return api_get(f"/v1/matches/{match_id}/live")
 
 
 @st.cache_data(ttl=60, show_spinner=False)
-def get_live_match(match_id):
-    return api_request(f"/matches/{match_id}/live")
+def get_shot_data(match_id):
+    return api_get(f"/v1/matches/{match_id}/shots")
 
 
-@st.cache_data(ttl=60, show_spinner=False)
-def get_match_shots(match_id):
-    return api_request(f"/matches/{match_id}/shots")
+def number(value):
+    try:
+        return float(value or 0)
+    except (ValueError, TypeError):
+        return 0.0
+
+
+def get_match_status(match):
+    status = match.get("status", "")
+
+    if isinstance(status, dict):
+        return str(
+            status.get("status")
+            or status.get("code")
+            or status.get("type")
+            or ""
+        ).lower()
+
+    return str(status).lower()
 
 
 def calculate_probability(xg, minute):
     remaining = max(0, 95 - minute)
 
-    # Basit, yaklaşık bir kalan gol modeli.
-    # xG verisi gerçek maç verisidir; olasılık modeli kesin değildir.
-    rate = (xg + 0.35) / (minute + 35)
+    # Basit ve yaklaşık bir tahmin modeli.
+    # İlk dakikalardaki küçük örneklemin etkisini azaltmak için
+    # modele küçük bir ortalama gol öncülü eklenmiştir.
+    prior_xg = 0.28
+    prior_minutes = 25
+
+    expected_remaining = (
+        (xg + prior_xg) / (minute + prior_minutes)
+    ) * remaining
 
     expected_remaining = max(
         0,
-        min(1.6, rate * remaining)
+        min(2.0, expected_remaining)
     )
 
-    chance = 1 - math.exp(-expected_remaining)
+    probability = 1 - math.exp(-expected_remaining)
 
-    return chance, expected_remaining
-
-
-def poisson_tail(minimum_goals, expected_goals):
-    if minimum_goals <= 0:
-        return 1.0
-
-    term = math.exp(-expected_goals)
-    cumulative = term
-
-    for i in range(1, minimum_goals):
-        term *= expected_goals / i
-        cumulative += term
-
-    return max(0.0, min(1.0, 1 - cumulative))
+    return probability
 
 
 def analyse_match(match):
-    match_id = match["id"]
+    match_id = match.get("id")
 
-    live = get_live_match(match_id)
+    if not match_id:
+        return None
+
+    live = get_live_data(match_id)
 
     if not live.get("live", False):
         return None
 
-    home = live.get("home_team", {})
-    away = live.get("away_team", {})
+    home = live.get("home_team") or {}
+    away = live.get("away_team") or {}
 
     home_name = home.get("name", "Ev sahibi")
     away_name = away.get("name", "Deplasman")
@@ -122,14 +141,14 @@ def analyse_match(match):
     away_score = away_score if away_score is not None else 0
 
     clock = live.get("clock") or {}
-    minute = clock.get("minute", 0)
-    added = clock.get("added", 0)
-    display_minute = clock.get("display", f"{minute}'")
 
-    shots_data = get_match_shots(match_id)
+    minute = number(clock.get("minute"))
+    added = number(clock.get("added"))
+    display_minute = clock.get("display", f"{int(minute)}'")
+
+    shots_data = get_shot_data(match_id)
 
     periods = shots_data.get("periods", [])
-
     all_shots = []
 
     for period in periods:
@@ -140,102 +159,131 @@ def analyse_match(match):
             "available": False,
             "home": home_name,
             "away": away_name,
-            "score_home": home_score,
-            "score_away": away_score,
+            "home_score": home_score,
+            "away_score": away_score,
             "minute": display_minute
         }
 
-    home_xg = sum(
-        float(shot.get("expected_goals", 0))
-        for shot in all_shots
-        if shot.get("team_id") == home_id
-    )
+    home_xg = 0.0
+    away_xg = 0.0
 
-    away_xg = sum(
-        float(shot.get("expected_goals", 0))
-        for shot in all_shots
-        if shot.get("team_id") == away_id
-    )
+    for shot in all_shots:
+        xg = number(shot.get("expected_goals"))
+
+        if shot.get("team_id") == home_id:
+            home_xg += xg
+        elif shot.get("team_id") == away_id:
+            away_xg += xg
 
     elapsed = minute + added
 
-    home_chance, home_lambda = calculate_probability(home_xg, elapsed)
-    away_chance, away_lambda = calculate_probability(away_xg, elapsed)
+    home_probability = calculate_probability(
+        home_xg,
+        elapsed
+    )
 
-    total_lambda = home_lambda + away_lambda
+    away_probability = calculate_probability(
+        away_xg,
+        elapsed
+    )
 
-    next_goal = 1 - math.exp(-total_lambda)
+    total_probability = 1 - (
+        (1 - home_probability) *
+        (1 - away_probability)
+    )
 
-    total_score = home_score + away_score
-
-    over_15 = poisson_tail(max(0, 2 - total_score), total_lambda)
-    over_25 = poisson_tail(max(0, 3 - total_score), total_lambda)
-    over_35 = poisson_tail(max(0, 4 - total_score), total_lambda)
-
-    if home_score > 0 and away_score > 0:
-        btts = 1.0
-    elif home_score > 0:
-        btts = away_chance
-    elif away_score > 0:
-        btts = home_chance
-    else:
-        btts = home_chance * away_chance
-
-    if home_lambda > away_lambda:
+    if home_probability > away_probability:
         likely_team = home_name
-    elif away_lambda > home_lambda:
+    elif away_probability > home_probability:
         likely_team = away_name
     else:
-        likely_team = "Belirgin üstünlük yok"
+        likely_team = "İki takım birbirine yakın"
 
     return {
         "available": True,
         "home": home_name,
         "away": away_name,
-        "score_home": home_score,
-        "score_away": away_score,
+        "home_score": home_score,
+        "away_score": away_score,
         "minute": display_minute,
-        "home_chance": home_chance,
-        "away_chance": away_chance,
-        "next_goal": next_goal,
-        "over_15": over_15,
-        "over_25": over_25,
-        "over_35": over_35,
-        "btts": btts,
+        "home_probability": home_probability,
+        "away_probability": away_probability,
+        "total_probability": total_probability,
         "likely_team": likely_team,
         "stale": live.get("stale", False)
     }
 
 
-# Manuel yenileme: otomatik sayfa yenilemesi yok.
+# Otomatik yenileme YOK.
+# Yalnızca kullanıcı butona basarsa API tekrar sorgulanır.
+
 if st.button("🔄 Bütün maçları yenile", use_container_width=True):
-    get_today_matches.clear()
-    get_live_match.clear()
-    get_match_shots.clear()
+    get_matches.clear()
+    get_live_data.clear()
+    get_shot_data.clear()
     st.rerun()
 
 
+today_utc = datetime.now(timezone.utc).date().isoformat()
+
+st.caption(f"Kontrol edilen UTC tarihi: {today_utc}")
+
 try:
-    matches = get_today_matches()
+    day_data = get_matches(today_utc)
 except Exception as error:
     st.error(f"Maç listesi alınamadı: {error}")
     st.stop()
 
 
-live_matches = [
-    match for match in matches
-    if match.get("status") == "started"
-]
+matches = day_data.get("matches", [])
+
+if not isinstance(matches, list):
+    st.error("API maç listesini beklenen biçimde göndermedi.")
+    st.write(day_data)
+    st.stop()
+
+
+# Canlı maçları bul
+live_matches = []
+
+for match in matches:
+    status = get_match_status(match)
+
+    if status in ("started", "live", "in_progress"):
+        live_matches.append(match)
+
 
 if not live_matches:
-    st.warning("Şu anda API'de canlı olarak listelenen maç bulunmuyor.")
-    st.caption("Daha sonra yenile düğmesine basarak tekrar kontrol edebilirsin.")
+    statuses = sorted({
+        get_match_status(match)
+        for match in matches
+    })
+
+    st.warning("Şu anda API'de canlı maç bulunamadı.")
+
+    st.write(f"Bugün API'den gelen toplam maç: {len(matches)}")
+
+    if statuses:
+        st.write("API'nin döndürdüğü maç durumları:")
+        st.write(", ".join(statuses))
+    else:
+        st.write("API henüz maç durumu döndürmedi.")
+
+    st.info(
+        "Maç oynanırken tekrar yenile düğmesine bas. "
+        "API'nin canlı maç durumunu kontrol edeceğiz."
+    )
+
     st.stop()
 
 
 st.success(f"{len(live_matches)} canlı maç bulundu.")
 
+available_count = 0
+missing_count = 0
+
 for match in live_matches:
+
     try:
         result = analyse_match(match)
 
@@ -243,63 +291,60 @@ for match in live_matches:
             continue
 
         with st.container(border=True):
+
             st.subheader(
-                f"{result['home']}  "
-                f"{result['score_home']} - {result['score_away']}  "
+                f"{result['home']} "
+                f"{result['home_score']} - "
+                f"{result['away_score']} "
                 f"{result['away']}"
             )
 
             st.caption(f"⏱️ {result['minute']}")
 
             if not result["available"]:
+                missing_count += 1
                 st.warning("Bu maç için henüz xG verisi bulunmuyor.")
                 continue
 
-            c1, c2, c3 = st.columns(3)
+            available_count += 1
 
-            c1.metric(
+            col1, col2, col3 = st.columns(3)
+
+            col1.metric(
                 f"{result['home']} gol atar",
-                f"%{round(result['home_chance'] * 100)}"
+                f"%{round(result['home_probability'] * 100)}"
             )
 
-            c2.metric(
+            col2.metric(
                 f"{result['away']} gol atar",
-                f"%{round(result['away_chance'] * 100)}"
+                f"%{round(result['away_probability'] * 100)}"
             )
 
-            c3.metric(
-                "Bir gol daha olur",
-                f"%{round(result['next_goal'] * 100)}"
-            )
-
-            st.write("**Gol değerlendirmesi**")
-
-            a, b, c = st.columns(3)
-
-            a.metric("1.5 Üst", f"%{round(result['over_15'] * 100)}")
-            b.metric("2.5 Üst", f"%{round(result['over_25'] * 100)}")
-            c.metric("3.5 Üst", f"%{round(result['over_35'] * 100)}")
-
-            st.metric(
-                "Karşılıklı gol",
-                f"%{round(result['btts'] * 100)}"
+            col3.metric(
+                "Maçta bir gol daha",
+                f"%{round(result['total_probability'] * 100)}"
             )
 
             st.write(
-                f"**Gol atmaya daha yakın:** {result['likely_team']}"
+                f"**Gol atmaya daha yakın takım:** "
+                f"{result['likely_team']}"
             )
 
             if result["stale"]:
-                st.caption("Veri sağlayıcısındaki son kayıt kullanılıyor.")
+                st.caption(
+                    "Veri sağlayıcısının son kayıtlı verisi kullanılıyor."
+                )
 
     except Exception as error:
-        st.warning(f"Bir maç analiz edilemedi: {error}")
+        st.warning(f"Bu maç analiz edilemedi: {error}")
 
 
 st.divider()
 
+st.write(f"Analiz edilen maç: {available_count}")
+st.write(f"xG verisi beklenen maç: {missing_count}")
+
 st.caption(
-    "Bu yüzdeler xG verisinden türetilen yaklaşık model tahminleridir. "
-    "Resmî bahis olasılığı veya garanti değildir. "
-    "Bazı maçlarda xG verisi bulunmayabilir."
+    "Yüzdeler yaklaşık model tahminleridir; gerçek veya garanti edilmiş "
+    "gol olasılığı değildir. Şut ve korner sayıları ekranda gösterilmez."
 )
