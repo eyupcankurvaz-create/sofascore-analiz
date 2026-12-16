@@ -4,545 +4,394 @@ import requests
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
-# ---------------------------------
-# SAYFA AYARLARI
-# ---------------------------------
-
-st.set_page_config(
-    page_title="Canlı Maç Analizi",
-    page_icon="⚽",
-    layout="wide"
-)
+st.set_page_config(page_title="Canlı Maç Analizi", page_icon="⚽", layout="wide")
 
 st.title("⚽ Canlı Maç Analizi")
-st.caption("SportAPI.ai • Canlı maç takibi ve gol değerlendirmesi")
+st.caption("SportAPI.ai • Canlı baskı ve gol ihtimali değerlendirmesi")
 
 API_KEY = st.secrets.get("SPORTAPI_API_KEY", "")
-
 BASE_URL = "https://sportapi.ai/api"
+HEADERS = {"X-Api-Key": API_KEY, "Accept": "application/json"}
 
-HEADERS = {
-    "X-Api-Key": API_KEY,
-    "Accept": "application/json"
-}
-
-# ---------------------------------
-# YARDIMCI FONKSİYONLAR
-# ---------------------------------
 
 def api_get(endpoint):
     try:
-        response = requests.get(
-            BASE_URL + endpoint,
-            headers=HEADERS,
-            timeout=20
-        )
-
-        if response.status_code == 200:
-            return response.json()
-
-        return {
-            "_error": f"HTTP {response.status_code}: {response.text[:300]}"
-        }
-
-    except requests.RequestException as error:
-        return {"_error": str(error)}
+        r = requests.get(BASE_URL + endpoint, headers=HEADERS, timeout=20)
+        if r.status_code == 200:
+            return r.json()
+        return {"_error": f"HTTP {r.status_code}: {r.text[:200]}"}
+    except requests.RequestException as e:
+        return {"_error": str(e)}
 
 
-def get_items(data):
+def items(data):
     if isinstance(data, list):
         return data
-
     if isinstance(data, dict):
         for key in ("data", "fixtures", "results", "items"):
             value = data.get(key)
-
             if isinstance(value, list):
                 return value
-
             if isinstance(value, dict):
-                for nested_key in ("fixtures", "results", "items"):
-                    nested = value.get(nested_key)
-                    if isinstance(nested, list):
-                        return nested
-
+                for k in ("fixtures", "results", "items"):
+                    if isinstance(value.get(k), list):
+                        return value[k]
     return []
 
 
-def get_value(item, *keys, default=""):
-    if not isinstance(item, dict):
+def val(obj, *keys, default=None):
+    if not isinstance(obj, dict):
         return default
-
     for key in keys:
-        value = item.get(key)
+        value = obj.get(key)
         if value is not None and value != "":
             return value
-
     return default
 
 
-def get_team_name(team):
-    if isinstance(team, dict):
-        return get_value(team, "name", "team_name", "short_name",
-                         default="Bilinmeyen takım")
-
-    if team:
-        return str(team)
-
-    return "Bilinmeyen takım"
+def team_name(value):
+    if isinstance(value, dict):
+        return val(value, "name", "team_name", default="Bilinmeyen takım")
+    return str(value or "Bilinmeyen takım")
 
 
-def get_score(fixture, side):
-    direct = get_value(
-        fixture,
-        f"{side}_score",
-        f"{side}Score",
-        default=None
-    )
-
-    if direct is not None:
-        try:
-            return int(direct)
-        except (ValueError, TypeError):
-            pass
-
-    score = fixture.get("score", {})
-
-    if isinstance(score, dict):
-        side_data = score.get(side)
-
-        if isinstance(side_data, dict):
-            value = get_value(side_data, "goals", "score", default=0)
-            try:
-                return int(value)
-            except (ValueError, TypeError):
-                return 0
-
-        try:
-            return int(side_data or 0)
-        except (ValueError, TypeError):
-            pass
-
-    return 0
+def status_of(f):
+    s = val(f, "status", default="")
+    if isinstance(s, dict):
+        s = val(s, "short", "name", default="")
+    return str(s).upper()
 
 
-def get_status(fixture):
-    status = fixture.get("status", "")
-
-    if isinstance(status, dict):
-        status = get_value(status, "short", "name", "description")
-
-    return str(status).upper()
-
-
-def get_minute(fixture):
-    minute = get_value(
-        fixture,
-        "minute",
-        "elapsed",
-        "time",
-        default=""
-    )
-
-    if isinstance(minute, dict):
-        minute = get_value(minute, "elapsed", "minute", default="")
-
-    if isinstance(minute, int):
-        return minute
-
+def minute_of(f):
+    m = val(f, "minute", "elapsed", "time")
+    if isinstance(m, dict):
+        m = val(m, "elapsed", "minute")
     try:
-        return int(str(minute).replace("'", "").strip())
+        return int(str(m).replace("'", "").strip())
     except (ValueError, TypeError):
         return None
 
 
-# ---------------------------------
-# CANLI MAÇLARI GETİR
-# ---------------------------------
+def score_of(f, side):
+    value = val(f, f"{side}_score", f"{side}Score")
+    try:
+        return int(value or 0)
+    except (ValueError, TypeError):
+        return 0
+
 
 def get_live_matches():
     now = datetime.now(ZoneInfo("Europe/Istanbul"))
-
     dates = [
         now.strftime("%Y-%m-%d"),
         (now - timedelta(days=1)).strftime("%Y-%m-%d")
     ]
 
-    matches = []
+    found = {}
     errors = []
 
     for date in dates:
-        result = api_get(f"/fixtures/date/{date}")
-
-        if isinstance(result, dict) and result.get("_error"):
-            errors.append(result["_error"])
+        data = api_get(f"/fixtures/date/{date}")
+        if isinstance(data, dict) and data.get("_error"):
+            errors.append(data["_error"])
             continue
 
-        for fixture in get_items(result):
-            status = get_status(fixture)
-
-            if status not in [
+        for f in items(data):
+            if status_of(f) in [
                 "LIVE", "HT", "1H", "2H", "ET",
                 "BREAK", "INPLAY", "IN_PLAY"
             ]:
-                continue
+                fid = val(f, "id", "fixture_id", "match_id")
+                if fid is not None:
+                    found[str(fid)] = f
 
-            matches.append(fixture)
-
-    unique = {}
-
-    for fixture in matches:
-        fixture_id = get_value(
-            fixture, "id", "fixture_id", "match_id", default=None
-        )
-
-        if fixture_id is not None:
-            unique[str(fixture_id)] = fixture
-
-    return list(unique.values()), errors
+    return list(found.values()), errors
 
 
-# ---------------------------------
-# MAÇ OLAYLARI
-# ---------------------------------
-
-def get_match_events(fixture_id):
-    result = api_get(f"/fixtures/{fixture_id}/events")
+def get_stats(fid):
+    result = api_get(f"/fixtures/{fid}/stats")
 
     if isinstance(result, dict) and result.get("_error"):
-        return [], result["_error"]
+        return None, result["_error"]
 
-    return get_items(result), None
+    if not isinstance(result, dict):
+        return None, "İstatistik yanıtı okunamadı."
+
+    if result.get("available") is False:
+        return None, "Bu maç için istatistik verisi henüz mevcut değil."
+
+    data = result.get("data")
+
+    if not isinstance(data, dict):
+        return None, "İstatistik verisinin biçimi beklenenden farklı."
+
+    home = data.get("home")
+    away = data.get("away")
+
+    if not isinstance(home, dict) or not isinstance(away, dict):
+        return None, "Ev sahibi/deplasman istatistikleri bulunamadı."
+
+    return {"home": home, "away": away}, None
 
 
-def event_minute(event):
-    minute = get_value(
-        event,
-        "minute",
-        "elapsed",
-        "time",
-        default=""
-    )
+def get_events(fid):
+    result = api_get(f"/fixtures/{fid}/events")
 
-    if isinstance(minute, dict):
-        minute = get_value(minute, "elapsed", "minute", default="")
+    if isinstance(result, dict) and result.get("_error"):
+        return []
 
+    return items(result)
+
+
+def number(stats, key):
     try:
-        return int(str(minute).replace("'", "").strip())
+        return float(stats.get(key) or 0)
     except (ValueError, TypeError):
-        return None
+        return 0.0
 
 
-def event_description(event):
-    event_type = str(get_value(
-        event,
-        "event_type",
-        "type",
-        "detail",
-        "name",
-        default="Maç olayı"
-    ))
+def event_side(event, home, away):
+    side = str(val(event, "team_side", "side", default="")).lower()
+    team = event.get("team")
 
-    player = get_value(
-        event,
-        "player_name",
-        "player",
-        default=""
-    )
+    if isinstance(team, dict):
+        side += " " + str(val(team, "name", default="")).lower()
 
-    if isinstance(player, dict):
-        player = get_value(player, "name", default="")
-
-    return event_type.replace("_", " ").title(), player
-
-
-def event_side(event, home_name, away_name):
-    side = str(get_value(
-        event,
-        "team_side",
-        "side",
-        "team",
-        "team_name",
-        default=""
-    )).lower()
-
-    if isinstance(event.get("team"), dict):
-        side = str(get_value(
-            event["team"], "name", "id", default=side
-        )).lower()
-
-    if side in ["home", "1", "local"]:
+    if side.strip() in ("home", "1", "local"):
         return "home"
-
-    if side in ["away", "2", "visitor"]:
+    if side.strip() in ("away", "2", "visitor"):
         return "away"
-
-    if home_name.lower() in side:
+    if home.lower() in side:
         return "home"
-
-    if away_name.lower() in side:
+    if away.lower() in side:
         return "away"
-
     return "unknown"
 
 
-def event_icon(description):
-    value = description.lower()
+def event_text(event):
+    typ = str(val(event, "event_type", "type", "detail", default="Maç olayı"))
+    player = val(event, "player_name", "player", default="")
 
-    if "goal" in value or "gol" in value:
-        return "⚽"
+    if isinstance(player, dict):
+        player = val(player, "name", default="")
 
-    if "red" in value or "kırmızı" in value:
-        return "🟥"
-
-    if "yellow" in value or "sarı" in value:
-        return "🟨"
-
-    if "substitution" in value or "değişiklik" in value:
-        return "🔄"
-
-    if "shot" in value or "şut" in value:
-        return "🎯"
-
-    return "📌"
+    minute = val(event, "minute", "elapsed", default="?")
+    return typ.replace("_", " ").title(), player, minute
 
 
-# ---------------------------------
-# DEĞERLENDİRME
-# ---------------------------------
-
-def analyze_match(fixture, events):
-    home = get_team_name(
-        get_value(fixture, "home_team", "home", default={})
+def pressure_score(s):
+    # Şut ve isabetli şut, baskı değerlendirmesinde daha yüksek ağırlıktadır.
+    return (
+        number(s, "shots") * 1.0
+        + number(s, "shots_on_target") * 2.5
+        + number(s, "total_passes") * 0.015
     )
 
-    away = get_team_name(
-        get_value(fixture, "away_team", "away", default={})
-    )
 
-    home_score = get_score(fixture, "home")
-    away_score = get_score(fixture, "away")
+def threat_level(s):
+    shots = number(s, "shots")
+    on_target = number(s, "shots_on_target")
 
-    status = get_status(fixture)
-    minute = get_minute(fixture)
+    if shots == 0 and on_target == 0:
+        return "Çok düşük", "Kayda geçmiş şut bulunmuyor."
 
-    home_events = []
-    away_events = []
-    unknown_events = []
+    if on_target >= 5 or (on_target >= 3 and shots >= 10):
+        return "Yüksek", "Çok sayıda isabetli şut var."
 
-    for event in events:
-        side = event_side(event, home, away)
-        description, player = event_description(event)
+    if on_target >= 2 or shots >= 8:
+        return "Orta", "Gol tehdidi oluşturabilecek şut verileri var."
 
-        entry = {
-            "minute": event_minute(event),
-            "description": description,
-            "player": player,
-            "icon": event_icon(description)
-        }
+    if on_target >= 1 or shots >= 4:
+        return "Düşük-orta", "Sınırlı sayıda şut tehdidi var."
 
-        if side == "home":
-            home_events.append(entry)
-        elif side == "away":
-            away_events.append(entry)
-        else:
-            unknown_events.append(entry)
-
-    return {
-        "home": home,
-        "away": away,
-        "home_score": home_score,
-        "away_score": away_score,
-        "status": status,
-        "minute": minute,
-        "home_events": home_events,
-        "away_events": away_events,
-        "unknown_events": unknown_events
-    }
+    return "Düşük", "Şut üretimi şu ana kadar sınırlı."
 
 
-def show_events(title, events):
-    st.markdown(f"**{title}**")
+def pressure_verdict(home_name, away_name, hs, aws):
+    h = pressure_score(hs)
+    a = pressure_score(aws)
 
-    if not events:
-        st.caption("Bu takım için olay kaydı bulunamadı.")
-        return
+    if h == 0 and a == 0:
+        return "Belirlenemedi", "İki takım için de yeterli şut verisi yok."
 
-    for event in sorted(
-        events,
-        key=lambda x: x["minute"] if x["minute"] is not None else -1
-    ):
-        minute = (
-            f"{event['minute']}'"
-            if event["minute"] is not None
-            else "Dakika bilinmiyor"
-        )
+    difference = h - a
 
-        player = (
-            f" • {event['player']}"
-            if event["player"]
-            else ""
-        )
+    if abs(difference) < 1.5:
+        return "Dengeli", "İki takımın hücum istatistikleri birbirine yakın."
 
-        st.write(
-            f"{event['icon']} {minute} • "
-            f"{event['description']}{player}"
-        )
+    if difference > 0:
+        return home_name, f"{home_name} şut ve isabetli şut verilerinde önde."
+
+    return away_name, f"{away_name} şut ve isabetli şut verilerinde önde."
 
 
-def show_green_indicator(label, value, description):
-    st.markdown(f"**{label}**")
-    st.progress(max(0.0, min(1.0, float(value))))
-    st.caption(description)
+def show_team_stats(name, s):
+    shots = int(number(s, "shots"))
+    on_target = int(number(s, "shots_on_target"))
+    passes = int(number(s, "total_passes"))
+    accuracy = number(s, "pass_accuracy")
+    corners = s.get("corners")
+
+    st.markdown(f"**{name}**")
+    st.write(f"Şut: **{shots}**")
+    st.write(f"İsabetli şut: **{on_target}**")
+    st.write(f"Pas: **{passes}**")
+
+    if accuracy:
+        st.write(f"Pas isabeti: **%{accuracy:.1f}**")
+
+    if corners is not None:
+        st.write(f"Korner: **{corners}**")
 
 
-def show_match(fixture):
-    fixture_id = get_value(
-        fixture, "id", "fixture_id", "match_id", default=None
-    )
+def show_match(f):
+    fid = val(f, "id", "fixture_id", "match_id")
+    home = team_name(val(f, "home_team", "home"))
+    away = team_name(val(f, "away_team", "away"))
+    hs = score_of(f, "home")
+    aws = score_of(f, "away")
+    minute = minute_of(f)
+    status = status_of(f)
 
-    if fixture_id is None:
-        return
-
-    events, error = get_match_events(fixture_id)
-
-    analysis = analyze_match(fixture, events)
-
-    home = analysis["home"]
-    away = analysis["away"]
-
-    status = analysis["status"]
-    minute = analysis["minute"]
+    league = val(f, "league_name", "league", default="Lig bilgisi yok")
+    if isinstance(league, dict):
+        league = val(league, "name", default="Lig bilgisi yok")
 
     st.divider()
-
-    league = get_value(
-        fixture,
-        "league_name",
-        "league",
-        default="Lig bilgisi yok"
-    )
-
-    if isinstance(league, dict):
-        league = get_value(league, "name", default="Lig bilgisi yok")
-
     st.caption(f"🏆 {league}")
-
-    st.subheader(
-        f"{home}  {analysis['home_score']} - "
-        f"{analysis['away_score']}  {away}"
-    )
+    st.subheader(f"{home}  {hs} - {aws}  {away}")
 
     if status == "HT":
-        st.warning("⏸ Devre arası")
+        st.warning("Devre arası")
     elif minute is not None:
-        st.success(f"🟢 {minute}. dakika")
+        st.success(f"Canlı maç • {minute}. dakika")
     else:
-        st.success("🟢 Canlı maç")
+        st.success("Canlı maç")
 
-    left, right = st.columns(2)
+    stats, error = get_stats(fid)
 
-    with left:
-        st.markdown(f"### {home}")
-        show_events("Maç olayları", analysis["home_events"])
+    st.markdown("### 🔎 Maçın baskı analizi")
 
-    with right:
-        st.markdown(f"### {away}")
-        show_events("Maç olayları", analysis["away_events"])
-
-    if analysis["unknown_events"]:
-        with st.expander("Takımı belirlenemeyen olaylar"):
-            show_events("Diğer olaylar", analysis["unknown_events"])
-
-    st.markdown("### 🟢 Gol değerlendirmesi")
-
-    if error:
-        st.info("Maç olayları alınamadı. Bu maç için gol değerlendirmesi yapılamıyor.")
-        return
-
-    home_goals = analysis["home_score"]
-    away_goals = analysis["away_score"]
-
-    if status == "HT":
+    if stats is None:
+        st.warning("Baskı analizi yapılamıyor: " + str(error))
         st.info(
-            "Maç devre arasında. İlk yarı skoru tek başına "
-            "ikinci yarıda gol olacağını göstermez."
+            "Bu karşılaşmada API istatistik sağlamadığı için "
+            "hangi takımın baskılı oynadığı güvenilir biçimde belirlenemiyor."
+        )
+    else:
+        home_stats = stats["home"]
+        away_stats = stats["away"]
+
+        pressure, reason = pressure_verdict(
+            home, away, home_stats, away_stats
         )
 
-        if events:
-            st.write(
-                f"İlk yarıda kayıtlı olay: {len(events)}. "
-                "Bu kayıtlar baskı veya gol olasılığını tek başına ölçmez."
-            )
+        if pressure == "Dengeli":
+            st.info("⚖️ İki takımın baskısı dengeli görünüyor.")
+        elif pressure == "Belirlenemedi":
+            st.warning("Baskılı oynayan takım belirlenemedi.")
+        else:
+            st.success(f"🔥 Baskılı oynayan takım: **{pressure}**")
+
+        st.caption(reason)
+
+        col1, col2 = st.columns(2)
+        with col1:
+            show_team_stats(home, home_stats)
+        with col2:
+            show_team_stats(away, away_stats)
+
+        st.markdown("### ⚽ Gol atma ihtimali değerlendirmesi")
+
+        h_level, h_reason = threat_level(home_stats)
+        a_level, a_reason = threat_level(away_stats)
+
+        col1, col2 = st.columns(2)
+
+        with col1:
+            st.markdown(f"**{home}**")
+            st.subheader(h_level)
+            st.caption(h_reason)
+
+        with col2:
+            st.markdown(f"**{away}**")
+            st.subheader(a_level)
+            st.caption(a_reason)
+
+        if h_level == a_level:
+            st.info("İki takımın mevcut şut verilerine göre gol tehdidi benzer.")
+        else:
+            levels = {
+                "Çok düşük": 0,
+                "Düşük": 1,
+                "Düşük-orta": 2,
+                "Orta": 3,
+                "Yüksek": 4
+            }
+
+            if levels[h_level] > levels[a_level]:
+                st.success(f"Gol bulmaya daha yakın görünen takım: **{home}**")
+            else:
+                st.success(f"Gol bulmaya daha yakın görünen takım: **{away}**")
 
         st.caption(
-            "İkinci yarı gol yüzdesi için şut, isabetli şut ve xG gibi "
-            "veriler gerekir."
+            "Bu değerlendirme kesin gol olasılığı değildir. "
+            "Şut verilerine dayalı göreceli bir tehdit yorumudur."
         )
 
+    st.markdown("### 📋 Maç olayları")
+    events = get_events(fid)
+
+    if not events:
+        st.caption("Henüz maç olayı bulunamadı.")
     else:
-        st.info(
-            "Gol ihtimalini güvenilir biçimde hesaplamak için "
-            "canlı şut, isabetli şut ve xG verileri gerekir."
-        )
+        for event in events[-8:]:
+            typ, player, minute_text = event_text(event)
+            side = event_side(event, home, away)
+            team = home if side == "home" else away if side == "away" else "Takım bilinmiyor"
 
-        if events:
-            st.write(
-                f"API'den alınan maç olayı sayısı: {len(events)}"
+            icon = "⚽" if "goal" in typ.lower() else (
+                "🟥" if "red" in typ.lower() else (
+                    "🟨" if "yellow" in typ.lower() else "📌"
+                )
             )
 
-    if home_goals > away_goals:
-        st.success(f"{home} şu anda skor üstünlüğüne sahip.")
-    elif away_goals > home_goals:
-        st.success(f"{away} şu anda skor üstünlüğüne sahip.")
-    else:
-        st.info("Maçta skor eşit.")
+            st.write(
+                f"{icon} {minute_text} • {team} • {typ}"
+                + (f" • {player}" if player else "")
+            )
 
-    st.caption(
-        "Not: Skor üstünlüğü, hücum baskısı veya sonraki golün "
-        "hangi takımdan geleceği anlamına gelmez."
-    )
+    if status == "HT":
+        st.info(
+            "Devre arası değerlendirmesi: İkinci yarıda gol olup "
+            "olmayacağını yalnızca ilk yarı skoru belirlemez."
+        )
 
 
-# ---------------------------------
 # ANA EKRAN
-# ---------------------------------
 
 if not API_KEY:
-    st.error(
-        "API anahtarı bulunamadı. Streamlit Settings > Secrets "
-        "bölümüne SPORTAPI_API_KEY eklemelisin."
-    )
+    st.error("Streamlit Secrets bölümünde SPORTAPI_API_KEY bulunamadı.")
     st.stop()
 
 if st.button("🔄 Canlı maçları yenile", type="primary"):
-    st.cache_data.clear()
     st.rerun()
 
-with st.spinner("Canlı maçlar kontrol ediliyor..."):
-    live_matches, errors = get_live_matches()
+with st.spinner("Canlı maçlar getiriliyor..."):
+    matches, errors = get_live_matches()
 
-st.metric("🟢 Şu anda canlı maç", len(live_matches))
+st.metric("🟢 Canlı maç sayısı", len(matches))
 
-if not live_matches:
-    st.warning("Şu anda API tarafından canlı maç listelenmiyor.")
-
-    if errors:
-        with st.expander("API hata ayrıntısı"):
-            for error in errors:
-                st.code(error)
-
-    st.caption(
-        "SofaScore'da maç görünse bile SportAPI.ai henüz o maçı "
-        "canlı olarak listelemiyor olabilir."
-    )
-
+if not matches:
+    st.warning("Şu anda API tarafından canlı maç bulunamadı.")
+    for error in errors:
+        st.code(error)
 else:
-    for fixture in live_matches:
-        show_match(fixture)
+    for match in matches:
+        show_match(match)
 
 st.divider()
 st.caption(
-    "Veri kaynağı: SportAPI.ai • Gol yüzdesi uydurulmaz. "
-    "Yalnızca API'nin sağladığı veriler değerlendirilir."
+    "Kaynak: SportAPI.ai • Baskı ve gol tehdidi mevcut maç "
+    "istatistiklerinden yorumlanır. Kesin gol tahmini değildir."
 )
