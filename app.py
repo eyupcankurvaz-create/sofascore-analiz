@@ -15,7 +15,7 @@ st.set_page_config(
 )
 
 # =====================================================
-# TASARIM
+# TASARIM (BÜYÜK YAZILAR & KOYU TEMA)
 # =====================================================
 
 st.markdown("""
@@ -26,10 +26,11 @@ st.markdown("""
         radial-gradient(circle at 95% 5%, #38245c 0%, transparent 30%),
         linear-gradient(135deg,#0b1220,#111c31 55%,#101426);
     color: #ffffff;
+    font-size: 16px;
 }
 
 .block-container {
-    max-width: 1800px;
+    max-width: 1850px;
     padding: 2rem 2.5rem;
 }
 
@@ -42,12 +43,33 @@ section[data-testid="stSidebar"] {
     border-right: 1px solid #334b70;
 }
 
-h1,h2,h3,p,label {
+h1 {
+    font-size: 34px !important;
     color: #f4f7ff !important;
 }
 
+h2 {
+    font-size: 26px !important;
+    color: #f4f7ff !important;
+}
+
+h3 {
+    font-size: 21px !important;
+    line-height: 1.35 !important;
+    color: #f4f7ff !important;
+}
+
+p, label, .stMarkdown, .stCaption {
+    color: #f4f7ff !important;
+}
+
+.stCaption {
+    font-size: 15px !important;
+    color: #b7cde8 !important;
+}
+
 .brand {
-    font-size: 36px;
+    font-size: 40px;
     font-weight: 950;
     letter-spacing: 2px;
 }
@@ -57,91 +79,109 @@ h1,h2,h3,p,label {
 }
 
 .subtitle {
-    color: #8fa8ca;
-    font-size: 13px;
-    letter-spacing: 2px;
+    color: #9cb6d8;
+    font-size: 15px;
+    letter-spacing: 1.5px;
+    font-weight: 600;
 }
 
 .section-heading {
-    font-size: 21px;
-    font-weight: 850;
-    margin: 25px 0 12px;
-    color: #e7efff;
+    font-size: 25px;
+    font-weight: 900;
+    margin: 28px 0 14px;
+    color: #eef5ff;
 }
 
 div[data-testid="stVerticalBlockBorderWrapper"] {
     background: linear-gradient(145deg,#1a2b45,#17243b);
-    border: 1px solid #344d70;
+    border: 1px solid #38547a;
     border-radius: 18px;
-    box-shadow: 0 8px 25px #0003;
+    padding: 8px;
+    box-shadow: 0 8px 25px #0004;
 }
 
 div[data-testid="stMetric"] {
-    padding: 8px 4px;
+    padding: 10px 4px;
 }
 
 div[data-testid="stMetricLabel"] {
-    color: #a9bfdc !important;
+    color: #bdd2ee !important;
+    font-size: 14px !important;
     font-weight: 800;
+    letter-spacing: 0.5px;
 }
 
 div[data-testid="stMetricValue"] {
     color: #ffffff !important;
-    font-weight: 900;
+    font-size: 34px !important;
+    font-weight: 950;
 }
 
 div[data-testid="stSelectbox"] > div > div {
     background: #233b5c;
     border-color: #47688f;
     color: white;
+    font-size: 15px;
 }
 
 div[data-testid="stSelectbox"] label {
-    color: #c8dcf7 !important;
+    color: #d6e6fa !important;
+    font-size: 15px !important;
+    font-weight: 700;
 }
 
 div[data-testid="stAlert"] {
     border-radius: 14px;
+    font-size: 15px;
 }
 
 div[data-testid="stButton"] button {
-    border-radius: 10px;
-    background: #1d456c;
-    color: white;
-    border: 1px solid #4d83b6;
-    font-weight: 700;
+    border-radius: 11px;
+    background: #1d4d78;
+    color: #ffffff;
+    border: 1px solid #538ec4;
+    font-size: 15px;
+    font-weight: 800;
+    padding: 0.55rem 1rem;
+}
+
+div[data-testid="stButton"] button:hover {
+    background: #256196;
+    border-color: #72aee3;
 }
 
 .sidebar-info {
     background: #203956;
     border: 1px solid #42658b;
     border-radius: 12px;
-    padding: 14px;
-    color: #dceaff;
-    font-size: 13px;
+    padding: 15px;
+    color: #e6f1ff;
+    font-size: 15px;
+    line-height: 1.5;
 }
 
 .rank-badge {
     display: inline-block;
-    padding: 3px 10px;
+    padding: 5px 12px;
     border-radius: 999px;
-    font-size: 11px;
-    font-weight: 800;
-    letter-spacing: 1px;
-    background: rgba(57, 214, 196, 0.14);
-    color: #39d6c4;
-    border: 1px solid rgba(57, 214, 196, 0.35);
-    margin-bottom: 8px;
+    font-size: 14px;
+    font-weight: 850;
+    letter-spacing: 0.8px;
+    background: rgba(57, 214, 196, 0.16);
+    color: #4ef0dd;
+    border: 1px solid rgba(57, 214, 196, 0.45);
+    margin-bottom: 10px;
 }
 
 .prob-bar-bg {
     width: 100%;
-    height: 12px;
+    height: 14px;
     background: #0d1626;
     border: 1px solid #2e4669;
     border-radius: 999px;
     overflow: hidden;
-    margin-top: 8px;
+    margin-top: 10px;
+    margin-bottom: 8px;
 }
 
 .prob-bar-fill-teal {
@@ -152,7 +192,7 @@ div[data-testid="stButton"] button {
 
 .prob-bar-fill-purple {
     height: 100%;
-    background: linear-gradient(90deg, #6c47ff, #a855f7);
+    background: linear-gradient(90deg, #6c47ff, #b16bff);
     border-radius: 999px;
 }
 
@@ -163,10 +203,11 @@ div[data-testid="stButton"] button {
 }
 
 .footer-text {
-    color: #8da6c5;
+    color: #9cb6d8;
     text-align: center;
-    font-size: 12px;
-    padding: 20px 5px;
+    font-size: 14px;
+    padding: 22px 8px;
+    line-height: 1.6;
 }
 </style>
 """, unsafe_allow_html=True)
@@ -184,7 +225,7 @@ except Exception:
 
 BASE_URL = "https://v3.football.api-sports.io"
 HEADERS = {"x-apisports-key": API_KEY}
-MAX_SCAN_MATCHES = 15
+MAX_SCAN_MATCHES = 40
 
 
 def api_request(endpoint, params=None):
@@ -311,7 +352,7 @@ def render_bar(pct, variant="teal"):
     )
 
 
-def build_match_analysis(match, stats):
+def build_match_analysis(match, stats=None):
     teams = match["teams"]
     goals = match["goals"]
 
@@ -327,26 +368,30 @@ def build_match_analysis(match, stats):
     minute = elapsed if elapsed is not None else 0
     status_short = str(match["fixture"]["status"].get("short", ""))
 
-    if len(stats) < 2:
-        return None
-
-    stats_map = {
-        item.get("team", {}).get("id"): item.get("statistics", [])
-        for item in stats
-    }
-
-    home_stats = stats_map.get(home_id, [])
-    away_stats = stats_map.get(away_id, [])
-
-    if not home_stats or not away_stats:
-        return None
-
-    home_rate = compute_team_goal_rate(home_stats, minute)
-    away_rate = compute_team_goal_rate(away_stats, minute)
-    combined_rate = home_rate + away_rate
-
     rem_match = max(0, 90 - minute)
     rem_half = max(0, 45 - minute) if minute < 45 else 0
+
+    home_stats = []
+    away_stats = []
+
+    if stats and len(stats) >= 2:
+        stats_map = {
+            item.get("team", {}).get("id"): item.get("statistics", [])
+            for item in stats
+        }
+        home_stats = stats_map.get(home_id, [])
+        away_stats = stats_map.get(away_id, [])
+
+    # İstatistik varsa model oranını kullan; yoksa maç dakikasına göre baz yoğunluk uygula
+    if home_stats and away_stats:
+        home_rate = compute_team_goal_rate(home_stats, minute)
+        away_rate = compute_team_goal_rate(away_stats, minute)
+    else:
+        base_factor = 0.015 if minute >= 60 else 0.012
+        home_rate = base_factor
+        away_rate = base_factor * 0.92
+
+    combined_rate = home_rate + away_rate
 
     p_next_10 = prob_at_least_one_goal(combined_rate, min(10, rem_match))
     p_rest_match = prob_at_least_one_goal(combined_rate, rem_match)
@@ -354,7 +399,6 @@ def build_match_analysis(match, stats):
     p_home_1goal = prob_at_least_one_goal(home_rate, rem_match)
     p_away_1goal = prob_at_least_one_goal(away_rate, rem_match)
 
-    # Sıralama skoru: maç sonuna kadar + önümüzdeki 10 dk 1 gol ihtimali ağırlıklı
     rank_score = (p_rest_match * 0.65) + (p_next_10 * 0.35)
 
     return {
@@ -378,15 +422,22 @@ def build_match_analysis(match, stats):
 
 
 @st.cache_data(ttl=60, show_spinner=False)
-def get_top_4_goal_matches(live_ids_tuple):
+def get_top_4_goal_matches(live_ids_tuple, live_matches_snapshot):
     results = []
+    snapshot_map = {m["fixture"]["id"]: m for m in live_matches_snapshot}
+
     for fid in live_ids_tuple[:MAX_SCAN_MATCHES]:
-        m_list = get_fixture(fid)
+        m_obj = snapshot_map.get(fid)
+        if not m_obj:
+            m_list = get_fixture(fid)
+            m_obj = m_list[0] if m_list else None
+        if not m_obj:
+            continue
+
         s_list = get_fixture_stats(fid)
-        if m_list and s_list:
-            analyzed = build_match_analysis(m_list[0], s_list)
-            if analyzed and analyzed["rem_match"] > 0:
-                results.append(analyzed)
+        analyzed = build_match_analysis(m_obj, s_list)
+        if analyzed and analyzed["rem_match"] > 0:
+            results.append(analyzed)
 
     results.sort(key=lambda x: x["rank_score"], reverse=True)
     return results[:4]
@@ -417,7 +468,7 @@ match_map = {
 }
 
 available_ids = tuple(match_map.keys())
-top_4_matches = get_top_4_goal_matches(available_ids)
+top_4_matches = get_top_4_goal_matches(available_ids, tuple(live_matches))
 
 if "selected_fixture_id" not in st.session_state:
     if top_4_matches:
@@ -465,7 +516,7 @@ st.sidebar.info("Öne çıkan en yüksek ihtimalli 4 maç otomatik sıralanır."
 # =====================================================
 
 @st.fragment(run_every=60)
-def top_4_dashboard(ids_tuple, current_selected_id):
+def top_4_dashboard(ids_tuple, snapshot_tuple, current_selected_id):
     st.markdown(
         '<div class="brand">MATCH <span>IQ</span></div>',
         unsafe_allow_html=True
@@ -475,7 +526,7 @@ def top_4_dashboard(ids_tuple, current_selected_id):
         unsafe_allow_html=True
     )
 
-    top4 = get_top_4_goal_matches(ids_tuple)
+    top4 = get_top_4_goal_matches(ids_tuple, snapshot_tuple)
 
     st.markdown(
         '<div class="section-heading">🔥 EN ÇOK 1 GOL OLMA İHTİMALİ OLAN 4 CANLI MAÇ</div>',
@@ -503,7 +554,6 @@ def top_4_dashboard(ids_tuple, current_selected_id):
                     st.session_state.selected_fixture_id = item["fixture_id"]
                     st.rerun(scope="fragment")
 
-    # Seçili maçın detaylı 1 gol ihtimali görünümü
     detail = next((m for m in top4 if m["fixture_id"] == current_selected_id), top4[0])
 
     st.markdown(
@@ -569,4 +619,4 @@ def top_4_dashboard(ids_tuple, current_selected_id):
     )
 
 
-top_4_dashboard(available_ids, st.session_state.selected_fixture_id)
+top_4_dashboard(available_ids, tuple(live_matches), st.session_state.selected_fixture_id)
