@@ -112,12 +112,14 @@ def api_request(endpoint, params=None):
 # API ÖNBELLEK
 # =====================================================
 
-@st.cache_data(ttl=120, show_spinner=False)
+# Canlı maç listesi: 180 saniye
+@st.cache_data(ttl=180, show_spinner=False)
 def get_live_matches():
     return api_request("/fixtures", {"live": "all"})
 
 
-@st.cache_data(ttl=180, show_spinner=False)
+# Maç istatistikleri: 60 saniye
+@st.cache_data(ttl=60, show_spinner=False)
 def get_fixture_stats(fixture_id):
     return api_request(
         "/fixtures/statistics",
@@ -224,19 +226,15 @@ def poisson_tail(expected_goals, needed_goals):
 
 def get_remaining_period(minute, status_short):
 
-    # Devre arası: ikinci yarı henüz başlamadı.
     if status_short == "HT":
         return 45, "İKİNCİ YARI"
 
-    # Uzatmalar
     if status_short == "ET":
         return max(0, 120 - minute), "UZATMALAR"
 
-    # İlk yarı
     if minute <= 45:
         return max(0, 45 - minute), "İLK YARI"
 
-    # İkinci yarı
     return max(0, 90 - minute), "İKİNCİ YARI"
 
 
@@ -304,7 +302,6 @@ def analyze_live_match(match, stats_response):
 
     minute = int(minute)
 
-    # Devam eden maçlar ve devre arası
     if minute < 10 or minute >= 90:
         if status_short != "HT":
             return None
@@ -367,13 +364,11 @@ def analyze_live_match(match, stats_response):
         + get_stat(away_stats, "Big Chances")
     )
 
-    # Kalan devre
     remaining, period_label = get_remaining_period(
         minute,
         status_short
     )
 
-    # Dakikaya göre normalize edilmiş istatistikler
     scale = 90 / max(minute, 10)
 
     shots90 = shots * scale
@@ -382,7 +377,6 @@ def analyze_live_match(match, stats_response):
     corners90 = corners * scale
     big90 = big_chances * scale
 
-    # Hücum üretkenliği
     base_rate = (
         0.18
         + target90 * 0.105
@@ -407,7 +401,6 @@ def analyze_live_match(match, stats_response):
         expected_remaining
     )
 
-    # Hareketlilik puanı
     activity = (
         target * 5.0
         + inside * 2.0
@@ -562,10 +555,10 @@ st.caption(
 
 
 # =====================================================
-# OTOMATİK GOL RADARI
+# OTOMATİK GOL RADARI - 60 SANİYE
 # =====================================================
 
-@st.fragment(run_every=120)
+@st.fragment(run_every=60)
 def goal_radar():
 
     current_live = get_live_matches()
@@ -603,7 +596,6 @@ def goal_radar():
         )
         return
 
-    # En yüksek kalan devre gol ihtimali ilk sırada
     analyzed.sort(
         key=lambda x: (
             x["probability"],
@@ -657,7 +649,7 @@ def goal_radar():
 
     st.caption(
         f"Son tarama: {datetime.now().strftime('%H:%M:%S')} "
-        " • Yenileme: 120 saniye"
+        " • Gol radarı: 60 saniye"
     )
 
 
