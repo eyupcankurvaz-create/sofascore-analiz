@@ -5,10 +5,6 @@ import html
 from datetime import datetime
 from streamlit_autorefresh import st_autorefresh
 
-# =====================================================
-# SAYFA AYARLARI
-# =====================================================
-
 st.set_page_config(
     page_title="GOL RADAR",
     page_icon="⚽",
@@ -18,11 +14,10 @@ st.set_page_config(
 
 API_URL = "https://v3.football.api-sports.io"
 REFRESH_SECONDS = 60
-MAX_MATCHES_TO_ANALYZE = 6
+MAX_ANALYZE = 12
+SHOW_MATCHES = 4
 
-# =====================================================
-# TASARIM
-# =====================================================
+# ---------------- TASARIM ----------------
 
 st.markdown("""
 <style>
@@ -32,40 +27,32 @@ st.markdown("""
 }
 .block-container {
     max-width: 1600px;
-    padding-top: 1.2rem;
-    padding-bottom: 2rem;
+    padding-top: 1rem;
 }
 h1 {
     color: #45e0a1 !important;
     font-weight: 900 !important;
-}
-[data-testid="stMetric"] {
-    background: #111b2c;
-    border: 1px solid #24344b;
-    padding: 12px;
-    border-radius: 12px;
 }
 .match-card {
     background: linear-gradient(145deg,#142238,#0d1625);
     border: 1px solid #263b55;
     border-radius: 15px;
     padding: 15px;
-    margin-bottom: 12px;
-    min-height: 235px;
+    margin-bottom: 14px;
 }
 .match-head {
     display:flex;
     justify-content:space-between;
     color:#9fb1c9;
     font-size:12px;
-    margin-bottom:12px;
+    margin-bottom:13px;
 }
 .teams {
     display:flex;
     justify-content:space-between;
     align-items:center;
     gap:8px;
-    font-size:15px;
+    font-size:14px;
     font-weight:800;
 }
 .score {
@@ -73,12 +60,8 @@ h1 {
     font-size:23px;
     white-space:nowrap;
 }
-.minute {
-    color:#ffcc66;
-    font-weight:800;
-}
 .threat {
-    font-size:27px;
+    font-size:26px;
     color:#45e0a1;
     font-weight:900;
 }
@@ -104,7 +87,7 @@ h1 {
     padding:8px 5px;
     border-radius:8px;
     text-align:center;
-    font-size:12px;
+    font-size:11px;
     color:#aebed2;
 }
 .stat b {
@@ -120,42 +103,34 @@ h1 {
 </style>
 """, unsafe_allow_html=True)
 
-# =====================================================
-# API ANAHTARI
-# =====================================================
+st.title("⚽ GOL RADAR")
+st.caption("CANLI MAÇ TARAMA • GERÇEK İSTATİSTİK • GOL TEHDİDİ")
+
+# ---------------- API ANAHTARI ----------------
 
 try:
     API_KEY = st.secrets.get("API_FOOTBALL_KEY", "")
 except Exception:
     API_KEY = ""
 
-st.title("⚽ GOL RADAR")
-st.caption("CANLI MAÇ TARAMA • BASKI ANALİZİ • GOL TEHDİDİ")
-
 if not API_KEY:
-    st.error("API anahtarı bulunamadı.")
-    st.info(
-        'Streamlit Cloud → Settings → Secrets bölümünde '
-        'API_FOOTBALL_KEY tanımlı olmalı.'
-    )
+    st.error("API anahtarı bulunamadı. Streamlit Secrets ayarını kontrol et.")
     st.stop()
-
-# =====================================================
-# API İSTEKLERİ
-# =====================================================
 
 HEADERS = {"x-apisports-key": API_KEY}
 
+# ---------------- API ----------------
+
 @st.cache_data(ttl=55, show_spinner=False)
 def get_live_matches():
-    response = requests.get(
+    r = requests.get(
         f"{API_URL}/fixtures",
         headers=HEADERS,
         params={"live": "all"},
         timeout=20
     )
-    response.raise_for_status()
-    data = response.json()
+    r.raise_for_status()
+    data = r.json()
 
     if data.get("errors"):
         raise Exception(str(data["errors"]))
@@ -164,295 +139,293 @@ def get_live_matches():
 
 
 @st.cache_data(ttl=55, show_spinner=False)
-def get_match_statistics(fixture_id):
-    response = requests.get(
+def get_statistics(fixture_id):
+    r = requests.get(
         f"{API_URL}/fixtures/statistics",
         headers=HEADERS,
         params={"fixture": fixture_id},
         timeout=20
     )
-    response.raise_for_status()
-    data = response.json()
+    r.raise_for_status()
+    data = r.json()
 
     if data.get("errors"):
-        return []
+        raise Exception(str(data["errors"]))
 
     return data.get("response", [])
 
 
-# =====================================================
-# İSTATİSTİK YARDIMCILARI
-# =====================================================
+# ---------------- İSTATİSTİKLER ----------------
 
-def stat_value(team_stats, stat_name):
-    for item in team_stats:
-        if item.get("type") == stat_name:
+def get_value(stats, name):
+    for item in stats:
+        if item.get("type") == name:
             value = item.get("value")
             if value is None:
-                return 0
+                return None
+
             if isinstance(value, str):
                 value = value.replace("%", "").strip()
+
             try:
                 return float(value)
             except (ValueError, TypeError):
-                return 0
-    return 0
+                return None
+
+    return None
 
 
-def analyze_match(match):
-    fixture = match["fixture"]
-    teams = match["teams"]
-    goals = match["goals"]
+def analyze(match):
+    fixture_id = match["fixture"]["id"]
+    home_id = match["teams"]["home"]["id"]
+    away_id = match["teams"]["away"]["id"]
 
-    home_id = teams["home"]["id"]
-    away_id = teams["away"]["id"]
+    response = get_statistics(fixture_id)
 
-    stats_response = get_match_statistics(fixture["id"])
+    home_stats = None
+    away_stats = None
 
-    home_stats = []
-    away_stats = []
+    for team in response:
+        team_id = team.get("team", {}).get("id")
 
-    for team_data in stats_response:
-        team_id = team_data.get("team", {}).get("id")
         if team_id == home_id:
-            home_stats = team_data.get("statistics", [])
+            home_stats = team.get("statistics", [])
+
         elif team_id == away_id:
-            away_stats = team_data.get("statistics", [])
+            away_stats = team.get("statistics", [])
+
+    if home_stats is None or away_stats is None:
+        return None
 
     def collect(stats):
         return {
-            "shots": stat_value(stats, "Total Shots"),
-            "on_target": stat_value(stats, "Shots on Goal"),
-            "corners": stat_value(stats, "Corner Kicks"),
-            "possession": stat_value(stats, "Ball Possession"),
-            "danger": stat_value(stats, "Shots insidebox"),
-            "saves": stat_value(stats, "Goalkeeper Saves")
+            "shots": get_value(stats, "Total Shots"),
+            "target": get_value(stats, "Shots on Goal"),
+            "corners": get_value(stats, "Corner Kicks"),
+            "possession": get_value(stats, "Ball Possession"),
+            "box": get_value(stats, "Shots insidebox")
         }
 
-    home = collect(home_stats)
-    away = collect(away_stats)
+    h = collect(home_stats)
+    a = collect(away_stats)
 
-    home_pressure = (
-        home["shots"] * 2
-        + home["on_target"] * 4
-        + home["corners"] * 1.5
-        + home["danger"] * 1.5
-        + home["possession"] * 0.08
-    )
+    # Temel istatistikler gerçekten gelmiş mi?
+    required = ["shots", "target", "corners"]
 
-    away_pressure = (
-        away["shots"] * 2
-        + away["on_target"] * 4
-        + away["corners"] * 1.5
-        + away["danger"] * 1.5
-        + away["possession"] * 0.08
-    )
+    for key in required:
+        if h[key] is None or a[key] is None:
+            return None
 
-    total_pressure = home_pressure + away_pressure
+    # Her iki takımda da veri sıfırsa analiz yapma.
+    if (
+        h["shots"] + a["shots"] == 0
+        and h["target"] + a["target"] == 0
+        and h["corners"] + a["corners"] == 0
+    ):
+        return None
 
-    # 0-100 arası göreceli tehdit endeksi
-    threat = min(100, round(total_pressure * 1.15))
+    def pressure(x):
+        return (
+            x["shots"] * 2
+            + x["target"] * 4
+            + x["corners"] * 1.5
+            + (x["box"] or 0) * 1.5
+            + (x["possession"] or 0) * 0.08
+        )
 
-    if home_pressure > away_pressure * 1.15:
-        dominant = teams["home"]["name"]
-    elif away_pressure > home_pressure * 1.15:
-        dominant = teams["away"]["name"]
+    hp = pressure(h)
+    ap = pressure(a)
+    total = hp + ap
+
+    # Göreceli tehdit puanı
+    threat = min(100, round(total * 1.15))
+
+    if hp > ap * 1.15:
+        dominant = match["teams"]["home"]["name"]
+    elif ap > hp * 1.15:
+        dominant = match["teams"]["away"]["name"]
     else:
         dominant = "Dengeli baskı"
 
-    # Skora göre sıradaki gol çizgisi
-    total_goals = (goals.get("home") or 0) + (goals.get("away") or 0)
-    next_line = total_goals + 0.5
-
     return {
-        "home": home,
-        "away": away,
+        "home": h,
+        "away": a,
         "threat": threat,
-        "dominant": dominant,
-        "next_line": next_line
+        "dominant": dominant
     }
 
 
-# =====================================================
-# MAÇ KARTI
-# =====================================================
+# ---------------- KART ----------------
 
-def render_card(match, analysis):
+def render_card(match, result):
     fixture = match["fixture"]
     teams = match["teams"]
-    goals = match["goals"]
     league = match["league"]
+    goals = match["goals"]
 
     home_name = html.escape(teams["home"]["name"])
     away_name = html.escape(teams["away"]["name"])
     league_name = html.escape(league["name"])
-    dominant = html.escape(analysis["dominant"])
+    dominant = html.escape(result["dominant"])
 
-    minute = fixture.get("status", {}).get("elapsed")
+    minute = fixture["status"].get("elapsed")
     minute_text = f"{minute}'" if minute is not None else "CANLI"
 
-    home_goals = goals.get("home") if goals.get("home") is not None else 0
-    away_goals = goals.get("away") if goals.get("away") is not None else 0
+    hg = goals.get("home") or 0
+    ag = goals.get("away") or 0
 
-    h = analysis["home"]
-    a = analysis["away"]
-    threat = analysis["threat"]
+    total_goals = hg + ag
+    next_line = f"{total_goals + 0.5:g} ÜST"
 
-    line = analysis["next_line"]
-    line_text = f"{line:g} ÜST"
+    h = result["home"]
+    a = result["away"]
+    threat = result["threat"]
 
     card = f"""
     <div class="match-card">
         <div class="match-head">
             <span>{league_name}</span>
-            <span class="minute">{minute_text}</span>
+            <span style="color:#ffcc66;font-weight:bold">{minute_text}</span>
         </div>
 
         <div class="teams">
             <span>{home_name}</span>
-            <span class="score">{home_goals} - {away_goals}</span>
+            <span class="score">{hg} - {ag}</span>
             <span>{away_name}</span>
         </div>
 
         <div style="display:flex;justify-content:space-between;
-                    align-items:center;margin-top:17px;">
-            <span style="font-size:11px;color:#9fb1c9;">
-                GOL TEHDİT ENDEKSİ
-            </span>
-            <span class="threat">%{threat}</span>
+        align-items:center;margin-top:15px;">
+            <span style="font-size:11px;color:#9fb1c9">
+            GOL TEHDİT ENDEKSİ</span>
+            <span class="threat">{threat}/100</span>
         </div>
 
         <div class="bar-bg">
-            <div class="bar-fill" style="width:{threat}%;"></div>
+            <div class="bar-fill" style="width:{threat}%"></div>
         </div>
 
         <div class="stat-grid">
-            <div class="stat">Şut<b>{int(h['shots'])} - {int(a['shots'])}</b></div>
-            <div class="stat">İsabetli<b>{int(h['on_target'])} - {int(a['on_target'])}</b></div>
-            <div class="stat">Korner<b>{int(h['corners'])} - {int(a['corners'])}</b></div>
-            <div class="stat">Topla oynama<b>%{int(h['possession'])} - %{int(a['possession'])}</b></div>
-            <div class="stat">Ceza sahası şutu<b>{int(h['danger'])} - {int(a['danger'])}</b></div>
-            <div class="stat">Sıradaki çizgi<b>{line_text}</b></div>
+            <div class="stat">Şut<b>{h['shots']:g} - {a['shots']:g}</b></div>
+            <div class="stat">İsabetli<b>{h['target']:g} - {a['target']:g}</b></div>
+            <div class="stat">Korner<b>{h['corners']:g} - {a['corners']:g}</b></div>
+            <div class="stat">Topla oynama<b>{('%g' % h['possession']) if h['possession'] is not None else '-'} - {('%g' % a['possession']) if a['possession'] is not None else '-'}</b></div>
+            <div class="stat">Ceza sahası şutu<b>{('%g' % h['box']) if h['box'] is not None else '-'} - {('%g' % a['box']) if a['box'] is not None else '-'}</b></div>
+            <div class="stat">Sıradaki çizgi<b>{next_line}</b></div>
         </div>
 
-        <div style="margin-top:12px;font-size:12px;color:#45e0a1;">
+        <div style="margin-top:12px;font-size:12px;color:#45e0a1">
             Baskılı taraf: <b>{dominant}</b>
         </div>
     </div>
     """
+
     st.markdown(card, unsafe_allow_html=True)
 
 
-# =====================================================
-# CANLI TARAMA
-# =====================================================
+# ---------------- CANLI TARAMA ----------------
 
 st_autorefresh(
     interval=REFRESH_SECONDS * 1000,
     key="gol_radar_refresh"
 )
 
-col1, col2, col3 = st.columns(3)
-col1.metric("Yenileme", "60 saniye")
-col2.metric("Analiz limiti", f"{MAX_MATCHES_TO_ANALYZE} maç")
-col3.metric("Veri kaynağı", "API-Football")
+c1, c2, c3 = st.columns(3)
+c1.metric("Yenileme", "60 saniye")
+c2.metric("Analiz", "En iyi 4 maç")
+c3.metric("Kaynak", "API-Football")
 
 st.divider()
 
 try:
     with st.spinner("Canlı maçlar taranıyor..."):
-        live_matches = get_live_matches()
+        live = get_live_matches()
 
-    if not live_matches:
-        st.warning("Şu anda API-Football üzerinde canlı maç bulunamadı.")
-        st.caption(
-            "Maçlar başladığında sistem otomatik olarak taramaya devam edecek."
-        )
+    if not live:
+        st.warning("Şu anda canlı maç bulunmuyor.")
         st.stop()
 
-    # Devam eden maçlar
     eligible = []
 
-    for match in live_matches:
-        status = match.get("fixture", {}).get("status", {}).get("short")
-        minute = match.get("fixture", {}).get("status", {}).get("elapsed")
+    for match in live:
+        status = match["fixture"]["status"]["short"]
+        minute = match["fixture"]["status"].get("elapsed")
 
         if status in ["1H", "HT", "2H", "ET", "P"]:
             if minute is None or 5 <= minute <= 110:
                 eligible.append(match)
 
     if not eligible:
-        st.info("Canlı maç var ancak analiz için uygun maç bulunamadı.")
+        st.info("Analiz edilecek devam eden maç bulunamadı.")
         st.stop()
 
-    # İlk aşamada en fazla 6 maç analiz edilir.
     eligible.sort(
-        key=lambda m: (
-            m.get("fixture", {}).get("status", {}).get("elapsed") or 0
-        ),
+        key=lambda x: x["fixture"]["status"].get("elapsed") or 0,
         reverse=True
     )
 
-    selected = eligible[:MAX_MATCHES_TO_ANALYZE]
-    analyzed = []
+    selected = eligible[:MAX_ANALYZE]
+    results = []
+    failed = 0
 
     progress = st.progress(0)
 
-    for index, match in enumerate(selected):
+    for i, match in enumerate(selected):
         try:
-            analysis = analyze_match(match)
-            analyzed.append((match, analysis))
-        except Exception:
-            pass
+            result = analyze(match)
 
-        progress.progress((index + 1) / len(selected))
+            if result is None:
+                failed += 1
+            else:
+                results.append((match, result))
+
+        except Exception:
+            failed += 1
+
+        progress.progress((i + 1) / len(selected))
 
     progress.empty()
 
-    # Tehdit puanına göre sırala
-    analyzed.sort(
-        key=lambda item: item[1]["threat"],
+    results.sort(
+        key=lambda x: x[1]["threat"],
         reverse=True
     )
 
-    st.subheader("🔥 EN YÜKSEK GOL TEHDİDİ OLAN MAÇLAR")
+    st.subheader("🔥 EN YÜKSEK GOL TEHDİDİ")
+
     st.caption(
-        f"{len(analyzed)} maç analiz edildi • "
+        f"{len(results)} maçta istatistik bulundu • "
+        f"{failed} maçta yeterli veri yok • "
         f"Son kontrol: {datetime.now().strftime('%H:%M:%S')}"
     )
 
-    if not analyzed:
+    if not results:
         st.warning(
-            "Maç istatistikleri henüz alınamadı. "
-            "Bir sonraki yenilemede tekrar denenecek."
+            "Seçilen maçlarda yeterli istatistik bulunamadı. "
+            "Sistem veri uydurmayacak. Sonraki yenilemede tekrar denenecek."
         )
     else:
-        for start in range(0, len(analyzed), 2):
-            columns = st.columns(2)
-            for offset, (match, analysis) in enumerate(
-                analyzed[start:start + 2]
-            ):
-                with columns[offset]:
-                    render_card(match, analysis)
+        for i in range(0, min(SHOW_MATCHES, len(results)), 2):
+            cols = st.columns(2)
+
+            for j, (match, result) in enumerate(results[i:i+2]):
+                with cols[j]:
+                    render_card(match, result)
 
     st.divider()
     st.caption(
-        "GOL RADAR • Veriler API-Football üzerinden alınır. "
-        "Tehdit endeksi istatistik tabanlıdır; gol garantisi veya "
-        "gerçekleşme olasılığı değildir."
+        "GOL RADAR • Tehdit endeksi istatistik tabanlı göreceli puandır. "
+        "Gerçek gol olasılığı veya bahis garantisi değildir."
     )
 
-except requests.exceptions.HTTPError as error:
-    status_code = error.response.status_code if error.response else "?"
-    st.error(f"API HTTP hatası: {status_code}")
-    st.info(
-        "API anahtarını, abonelik durumunu ve API-Football kullanım "
-        "limitlerini kontrol et."
-    )
+except requests.exceptions.HTTPError as e:
+    code = e.response.status_code if e.response is not None else "?"
+    st.error(f"API HTTP hatası: {code}")
+    st.info("API aboneliğini ve kullanım limitini kontrol et.")
 
 except requests.exceptions.RequestException:
-    st.error("API sunucusuna bağlanılamadı. Biraz sonra tekrar denenecek.")
+    st.error("API bağlantı hatası. Sonraki yenilemede tekrar denenecek.")
 
-except Exception as error:
+except Exception as e:
     st.error("Bir hata oluştu.")
-    st.code(str(error))
+    st.code(str(e))
