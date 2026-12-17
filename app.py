@@ -8,10 +8,8 @@ st.set_page_config(
     page_title="Canlı Gol Baskısı & Sinyal Paneli",
     page_icon="⚡",
     layout="wide",
-    initial_sidebar_state="collapsed",
 )
 
-# Koyu tema ve modern kart/satır görünümü için özel CSS
 st.markdown(
     """
     <style>
@@ -20,99 +18,14 @@ st.markdown(
         color: #e6edf3;
     }
     .block-container {
-        padding-top: 1.4rem;
-        padding-bottom: 2.5rem;
-        max-width: 1200px;
+        padding-top: 1.2rem;
+        padding-bottom: 2rem;
     }
-    .summary-bar {
-        background: #111821;
-        border: 1px solid #1f2c3a;
-        border-radius: 12px;
-        padding: 12px 16px;
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: space-between;
-        gap: 12px;
-        font-size: 13px;
-        margin-bottom: 18px;
-    }
-    .match-row {
-        background: #111821;
-        border: 1px solid #1f2c3a;
-        border-radius: 12px;
-        padding: 12px 16px;
-        margin-bottom: 8px;
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: space-between;
-        gap: 12px;
-    }
-    .match-row-high {
-        border-color: rgba(0, 230, 118, 0.45);
-    }
-    .rank-badge {
-        background: #0b0f14;
-        border: 1px solid #1f2c3a;
-        border-radius: 8px;
-        padding: 4px 10px;
-        font-weight: 800;
-        font-size: 12px;
-        color: #cbd5e1;
-    }
-    .min-badge {
-        background: #0b0f14;
-        border: 1px solid #1f2c3a;
-        border-radius: 8px;
-        padding: 4px 9px;
-        font-weight: 800;
-        font-size: 12px;
-        color: #00e676;
-    }
-    .score-pill {
-        background: #0b0f14;
-        border-radius: 6px;
-        padding: 2px 8px;
-        font-weight: 900;
-        color: #ffffff;
-        margin: 0 6px;
-    }
-    .sig-strong {
-        background: rgba(0, 230, 118, 0.14);
-        color: #00e676;
-        border: 1px solid rgba(0, 230, 118, 0.5);
-        border-radius: 6px;
-        padding: 3px 8px;
-        font-size: 11px;
-        font-weight: 800;
-    }
-    .sig-one {
-        background: rgba(255, 196, 0, 0.14);
-        color: #ffc400;
-        border: 1px solid rgba(255, 196, 0, 0.5);
-        border-radius: 6px;
-        padding: 3px 8px;
-        font-size: 11px;
-        font-weight: 800;
-    }
-    .pressure-track {
-        width: 110px;
-        height: 6px;
-        background: #0b0f14;
-        border-radius: 999px;
-        overflow: hidden;
-        margin-top: 4px;
-    }
-    .prob-high { color: #00e676; font-weight: 900; font-size: 20px; }
-    .prob-mid  { color: #ffc400; font-weight: 900; font-size: 20px; }
-    .prob-low  { color: #e2e8f0; font-weight: 900; font-size: 20px; }
-    .muted { color: #94a3b8; font-size: 12px; }
     </style>
     """,
     unsafe_allow_html=True,
 )
 
-# Başlangıç demo verileri
 INITIAL_MATCHES = [
     {
         "id": "m1",
@@ -234,8 +147,6 @@ if "matches" not in st.session_state:
     st.session_state.matches = [dict(m) for m in INITIAL_MATCHES]
 if "last_updated" not in st.session_state:
     st.session_state.last_updated = datetime.now().strftime("%H:%M:%S")
-if "auto_refresh" not in st.session_state:
-    st.session_state.auto_refresh = False
 
 
 def analyze_match(m: dict) -> dict:
@@ -255,15 +166,6 @@ def analyze_match(m: dict) -> dict:
 
     raw_pressure = (xg_score * 0.36) + (shot_score * 0.30) + (da_score * 0.22) + (corner_score * 0.12)
     pressure = int(round(max(10.0, min(100.0, raw_pressure))))
-
-    if pressure >= 85:
-        pressure_color = "#00e676"
-    elif pressure >= 68:
-        pressure_color = "#ffc400"
-    elif pressure >= 48:
-        pressure_color = "#fcd34d"
-    else:
-        pressure_color = "#94a3b8"
 
     base_lambda_rate = max(0.015, ((total_xg / minute) * 0.7) + (pressure / 100.0) * 0.032)
     expected_remaining_goals = base_lambda_rate * remaining_min
@@ -288,14 +190,12 @@ def analyze_match(m: dict) -> dict:
     total_power = max(0.1, home_power + away_power)
     team_share = int(round((max(home_power, away_power) / total_power) * 100.0))
 
-    signal_text = ""
-    signal_class = ""
     if next_goal_prob >= 85 and pressure >= 75:
-        signal_text = "GÜÇLÜ SİNYAL"
-        signal_class = "sig-strong"
+        signal_label = "GÜÇLÜ SİNYAL"
     elif next_goal_prob >= 75:
-        signal_text = "1 SİNYAL"
-        signal_class = "sig-one"
+        signal_label = "1 SİNYAL"
+    else:
+        signal_label = "-"
 
     return {
         **m,
@@ -307,18 +207,10 @@ def analyze_match(m: dict) -> dict:
         "totalXG": total_xg,
         "expectedRemainingGoals": expected_remaining_goals,
         "pressure": pressure,
-        "pressureColor": pressure_color,
         "nextGoalProb": next_goal_prob,
         "predictedTeam": predicted_team,
         "teamShare": team_share,
-        "signalText": signal_text,
-        "signalClass": signal_class,
-        "breakdown": {
-            "xgScore": int(round(xg_score)),
-            "shotScore": int(round(shot_score)),
-            "daScore": int(round(da_score)),
-            "cornerScore": int(round(corner_score)),
-        },
+        "signalLabel": signal_label,
     }
 
 
@@ -385,113 +277,128 @@ def quick_adjust(match_id: str, action: str):
         break
 
 
-def render_match_item(m: dict, rank: int, is_top4: bool):
-    row_cls = "match-row match-row-high" if (is_top4 and m["nextGoalProb"] >= 85) else "match-row"
-    prob_cls = "prob-high" if m["nextGoalProb"] >= 80 else ("prob-mid" if m["nextGoalProb"] >= 65 else "prob-low")
-    sig_html = f'<span class="{m["signalClass"]}">{m["signalText"]}</span>' if m["signalText"] else ""
+st.title("⚡ CANLI GOL BASKISI & SİNYAL PANELİ")
+st.caption("Anlık Sinyal & Poisson Gol Olasılığı Analiz Paneli")
 
-    st.markdown(
-        f"""
-        <div class="{row_cls}">
-            <div style="display:flex; align-items:center; gap:10px; flex:1; min-width:260px;">
-                <span class="rank-badge">{rank}</span>
-                <span class="min-badge">{m['minute']}'</span>
-                <div>
-                    <div style="font-size:14px; font-weight:800; color:#ffffff;">
-                        {m['homeTeam']}
-                        <span class="score-pill">{m['homeScore']} - {m['awayScore']}</span>
-                        {m['awayTeam']}
-                    </div>
-                    <div class="muted" style="margin-top:2px;">
-                        {m['league']} · xG {m['totalXG']:.2f} · Şut {m['totalSOT']}/{m['totalShots']} · Korner {m['totalCorners']}
-                    </div>
-                </div>
-            </div>
+col_f, col_s, col_r = st.columns([2, 2, 1])
+with col_f:
+    filter_mode = st.selectbox("Filtre", ["Tümü", "Yüksek Sinyal (%75+)"])
+with col_s:
+    sort_mode = st.selectbox("Sıralama", ["Gol Olasılığına Göre", "Baskı Skoruna Göre", "Kalan Süreye Göre"])
+with col_r:
+    st.write("")
+    if st.button("🔄 Yenile", use_container_width=True):
+        simulate_tick()
+        st.rerun()
 
-            <div style="display:flex; align-items:center; gap:18px; flex-wrap:wrap;">
-                <div>
-                    <div style="display:flex; justify-content:space-between; font-size:11px; gap:12px;">
-                        <span class="muted">Baskı</span>
-                        <span style="font-weight:800; color:{m['pressureColor']};">{m['pressure']}/100</span>
-                    </div>
-                    <div class="pressure-track">
-                        <div style="width:{m['pressure']}%; height:100%; background:{m['pressureColor']};"></div>
-                    </div>
-                </div>
+with st.expander("➕ Yeni Maç Ekle"):
+    with st.form("add_match_form", clear_on_submit=True):
+        f_league = st.text_input("Lig Adı", value="Trendyol Süper Lig")
+        c_m1, c_m2, c_m3, c_m4 = st.columns(4)
+        f_home = c_m1.text_input("Ev Sahibi", placeholder="Örn: Galatasaray")
+        f_hscore = c_m2.number_input("Ev Skor", min_value=0, value=0)
+        f_ascore = c_m3.number_input("Dep Skor", min_value=0, value=0)
+        f_away = c_m4.text_input("Deplasman", placeholder="Örn: Beşiktaş")
 
-                <div style="text-align:right;">
-                    <div class="muted" style="font-size:11px;">Sıradaki Gol</div>
-                    <div style="font-size:12px; font-weight:700; color:#e2e8f0;">
-                        {m['predictedTeam']} <span style="color:#00e676;">%{m['teamShare']}</span>
-                    </div>
-                </div>
+        c_i1, c_i2, c_i3 = st.columns(3)
+        f_min = c_i1.number_input("Dakika", min_value=1, max_value=120, value=45)
+        f_hxg = c_i2.number_input("Ev xG", min_value=0.0, value=0.95, step=0.05)
+        f_axg = c_i3.number_input("Dep xG", min_value=0.0, value=1.15, step=0.05)
 
-                {sig_html}
+        c_s1, c_s2, c_s3, c_s4 = st.columns(4)
+        f_hshots = c_s1.number_input("Ev Şut", min_value=0, value=6)
+        f_hsot = c_s2.number_input("Ev İsabetli", min_value=0, value=2)
+        f_ashots = c_s3.number_input("Dep Şut", min_value=0, value=8)
+        f_asot = c_s4.number_input("Dep İsabetli", min_value=0, value=3)
 
-                <div style="text-align:right; min-width:52px;">
-                    <div class="muted" style="font-size:10px;">GOL</div>
-                    <div class="{prob_cls}">%{m['nextGoalProb']}</div>
-                </div>
-            </div>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
+        c_c1, c_c2, c_c3, c_c4 = st.columns(4)
+        f_hcor = c_c1.number_input("Ev Korner", min_value=0, value=3)
+        f_acor = c_c2.number_input("Dep Korner", min_value=0, value=4)
+        f_hda = c_c3.number_input("Ev Tehlikeli Atak", min_value=0, value=28)
+        f_ada = c_c4.number_input("Dep Tehlikeli Atak", min_value=0, value=32)
 
-    with st.expander(f"Detay & Hızlı Kontrol — {m['homeTeam']} vs {m['awayTeam']}", expanded=False):
-        k1, k2, k3, k4, k5 = st.columns(5)
-        k1.metric("xG İvmesi", f"{m['breakdown']['xgScore']}/100", f"{m['totalXG']:.2f} xG")
-        k2.metric("Şut / İsabet", f"{m['breakdown']['shotScore']}/100", f"{m['totalSOT']}/{m['totalShots']}")
-        k3.metric("Tehlikeli Atak", f"{m['breakdown']['daScore']}/100", f"{m['totalDA']} atak")
-        k4.metric("Korner Baskısı", f"{m['breakdown']['cornerScore']}/100", f"{m['totalCorners']} korner")
-        k5.metric("Kalan Beklenen Gol", f"+{m['expectedRemainingGoals']:.2f} λ", f"{m['remainingMin']} dk kaldı")
+        if st.form_submit_button("Kaydet ve Hesapla", use_container_width=True):
+            if f_home.strip() and f_away.strip():
+                st.session_state.matches.insert(
+                    0,
+                    {
+                        "id": f"m_{int(time.time() * 1000)}",
+                        "league": f_league.strip() or "Lig",
+                        "homeTeam": f_home.strip(),
+                        "awayTeam": f_away.strip(),
+                        "homeScore": int(f_hscore),
+                        "awayScore": int(f_ascore),
+                        "minute": int(f_min),
+                        "homeShots": int(f_hshots),
+                        "awayShots": int(f_ashots),
+                        "homeSOT": int(f_hsot),
+                        "awaySOT": int(f_asot),
+                        "homeCorners": int(f_hcor),
+                        "awayCorners": int(f_acor),
+                        "homeDA": int(f_hda),
+                        "awayDA": int(f_ada),
+                        "homeXG": float(f_hxg),
+                        "awayXG": float(f_axg),
+                    },
+                )
+                st.session_state.last_updated = datetime.now().strftime("%H:%M:%S")
+                st.rerun()
 
-        b1, b2, b3, b4, b5, b6 = st.columns(6)
-        if b1.button("+1 Şut", key=f"shot_{m['id']}", use_container_width=True):
-            quick_adjust(m["id"], "shot")
-            st.rerun()
-        if b2.button("+1 İsabetli", key=f"sot_{m['id']}", use_container_width=True):
-            quick_adjust(m["id"], "sot")
-            st.rerun()
-        if b3.button("+1 Korner", key=f"cor_{m['id']}", use_container_width=True):
-            quick_adjust(m["id"], "corner")
-            st.rerun()
-        if b4.button("+1 Gol", key=f"gol_{m['id']}", use_container_width=True):
-            quick_adjust(m["id"], "goal")
-            st.rerun()
-        if b5.button("+5 dk", key=f"min_{m['id']}", use_container_width=True):
-            quick_adjust(m["id"], "min5")
-            st.rerun()
-        if b6.button("Sil", key=f"del_{m['id']}", use_container_width=True):
-            st.session_state.matches = [x for x in st.session_state.matches if x["id"] != m["id"]]
-            st.rerun()
+analyzed = [analyze_match(m) for m in st.session_state.matches]
+high_count = sum(1 for m in analyzed if m["nextGoalProb"] >= 75)
+pressure_count = sum(1 for m in analyzed if m["pressure"] >= 80)
 
+m1, m2, m3, m4 = st.columns(4)
+m1.metric("Yüksek Sinyal (%75+)", high_count)
+m2.metric("Yüksek Baskı (80+)", pressure_count)
+m3.metric("Takip Edilen Maç", len(analyzed))
+m4.metric("Son Güncelleme", st.session_state.last_updated)
 
-# =========================================================
-# ÜST BAŞLIK & KONTROL ÇUBUĞU
-# =========================================================
-h_left, h_right = st.columns([1.4, 2.2])
-with h_left:
-    st.markdown("### ⚡ CANLI GOL BASKISI & SİNYAL PANELİ")
-    st.caption("Anlık Sinyal & Poisson Gol Olasılığı Analiz Paneli")
+filtered = [m for m in analyzed if m["nextGoalProb"] >= 75] if filter_mode == "Yüksek Sinyal (%75+)" else analyzed
 
-with h_right:
-    c1, c2, c3, c4 = st.columns([1.2, 1.3, 0.9, 0.9])
-    with c1:
-        filter_mode = st.selectbox(
-            "Filtre",
-            options=["Tümü", "Yüksek Sinyal (%75+)"],
-            label_visibility="collapsed",
-        )
-    with c2:
-        sort_mode = st.selectbox(
-            "Sıralama",
-            options=["Gol Olasılığına Göre", "Baskı Skoruna Göre", "Kalan Süreye Göre"],
-            label_visibility="collapsed",
-        )
-    with c3:
-        if st.button("🔄 Yenile", use_container_width=True):
-            simulate_tick()
-            st.rerun()
-    with c4:
-        st
+if sort_mode == "Baskı Skoruna Göre":
+    filtered.sort(key=lambda x: (x["pressure"], x["nextGoalProb"]), reverse=True)
+elif sort_mode == "Kalan Süreye Göre":
+    filtered.sort(key=lambda x: (x["remainingMin"], x["nextGoalProb"]), reverse=True)
+else:
+    filtered.sort(key=lambda x: (x["nextGoalProb"], x["pressure"]), reverse=True)
+
+top4 = filtered[:4]
+
+st.subheader("En Yüksek Gol Olasılıklı İlk 4 Maç")
+if not top4:
+    st.info("Bu filtreye uygun maç bulunamadı.")
+else:
+    table_rows = [
+        {
+            "Sıra": idx,
+            "Dk": f"{m['minute']}'",
+            "Maç": f"{m['homeTeam']} {m['homeScore']}-{m['awayScore']} {m['awayTeam']}",
+            "Lig": m["league"],
+            "Baskı": f"{m['pressure']}/100",
+            "Sıradaki Gol": f"{m['predictedTeam']} (%{m['teamShare']})",
+            "Sinyal": m["signalLabel"],
+            "Gol Olasılığı": f"%{m['nextGoalProb']}",
+        }
+        for idx, m in enumerate(top4, start=1)
+    ]
+    st.dataframe(table_rows, use_container_width=True, hide_index=True)
+
+    for m in top4:
+        with st.expander(f"{m['minute']}' | {m['homeTeam']} {m['homeScore']}-{m['awayScore']} {m['awayTeam']} — Hızlı Güncelle"):
+            b1, b2, b3, b4, b5 = st.columns(5)
+            if b1.button("+1 Şut", key=f"s_{m['id']}", use_container_width=True):
+                quick_adjust(m["id"], "shot")
+                st.rerun()
+            if b2.button("+1 İsabetli", key=f"t_{m['id']}", use_container_width=True):
+                quick_adjust(m["id"], "sot")
+                st.rerun()
+            if b3.button("+1 Korner", key=f"c_{m['id']}", use_container_width=True):
+                quick_adjust(m["id"], "corner")
+                st.rerun()
+            if b4.button("+1 Gol", key=f"g_{m['id']}", use_container_width=True):
+                quick_adjust(m["id"], "goal")
+                st.rerun()
+            if b5.button("+5 dk", key=f"m_{m['id']}", use_container_width=True):
+                quick_adjust(m["id"], "min5")
+                st.rerun()
