@@ -5,7 +5,7 @@ import math
 from datetime import datetime
 
 # =====================================================
-# MATCH IQ - GOAL RADAR
+# MATCH IQ
 # =====================================================
 
 st.set_page_config(
@@ -222,8 +222,29 @@ def poisson_tail(expected_goals, needed_goals):
     )
 
 
+def get_remaining_period(minute, status_short):
+
+    # Devre arası: ikinci yarı henüz başlamadı.
+    if status_short == "HT":
+        return 45, "İKİNCİ YARI"
+
+    # Uzatmalar
+    if status_short == "ET":
+        return max(0, 120 - minute), "UZATMALAR"
+
+    # İlk yarı
+    if minute <= 45:
+        return max(0, 45 - minute), "İLK YARI"
+
+    # İkinci yarı
+    return max(0, 90 - minute), "İKİNCİ YARI"
+
+
 def calculate_over_probabilities(total_goals, minute, intensity):
-    remaining = max(0, 90 - minute)
+    remaining, period = get_remaining_period(
+        minute,
+        "1H" if minute <= 45 else "2H"
+    )
 
     pressure_factor = max(
         0.65,
@@ -283,9 +304,10 @@ def analyze_live_match(match, stats_response):
 
     minute = int(minute)
 
-    # Devam eden maçlar
+    # Devam eden maçlar ve devre arası
     if minute < 10 or minute >= 90:
-        return None
+        if status_short != "HT":
+            return None
 
     if status_short not in ("1H", "2H", "ET", "LIVE", "HT"):
         return None
@@ -345,7 +367,13 @@ def analyze_live_match(match, stats_response):
         + get_stat(away_stats, "Big Chances")
     )
 
-    # Dakikaya göre normalize et
+    # Kalan devre
+    remaining, period_label = get_remaining_period(
+        minute,
+        status_short
+    )
+
+    # Dakikaya göre normalize edilmiş istatistikler
     scale = 90 / max(minute, 10)
 
     shots90 = shots * scale
@@ -368,8 +396,6 @@ def analyze_live_match(match, stats_response):
 
     if home_goals != away_goals and minute >= 55:
         score_factor = 1.06
-
-    remaining = max(0, 90 - minute)
 
     expected_remaining = (
         (remaining / 90)
@@ -438,7 +464,9 @@ def analyze_live_match(match, stats_response):
         "goal_score": goal_score,
         "intensity": intensity,
         "over25": over25,
-        "over35": over35
+        "over35": over35,
+        "remaining_minutes": remaining,
+        "period_label": period_label
     }
 
 
@@ -470,12 +498,17 @@ def show_match_card(item, rank):
 
         with prob_col:
             st.metric(
-                "SONRAKİ GOL İHTİMALİ",
+                f"KALAN {item['period_label']} GOL İHTİMALİ",
                 f"%{item['probability']}"
             )
             st.caption(
                 f"Gol puanı: {item['goal_score']}/100"
             )
+
+        st.caption(
+            f"Değerlendirilen kalan süre: yaklaşık "
+            f"{item['remaining_minutes']} dakika"
+        )
 
         if item["probability"] >= 65:
             st.success(
@@ -523,7 +556,8 @@ st.markdown(
 )
 
 st.caption(
-    "Canlı maçlar taranır ve gol ihtimali en yüksek olan 4 maç otomatik sıralanır."
+    "Canlı maçlar taranır ve kalan devrede gol olma ihtimali "
+    "en yüksek 4 maç otomatik sıralanır."
 )
 
 
@@ -569,7 +603,7 @@ def goal_radar():
         )
         return
 
-    # En yüksek ihtimal ilk sırada
+    # En yüksek kalan devre gol ihtimali ilk sırada
     analyzed.sort(
         key=lambda x: (
             x["probability"],
@@ -635,6 +669,6 @@ st.markdown(
 )
 
 st.caption(
-    "Gösterilen yüzdeler istatistiklerden türetilen yaklaşık model tahminleridir; "
-    "gerçek xG veya kesin gol olasılığı değildir."
+    "Yüzdeler kalan devrede en az bir gol olmasına yönelik "
+    "istatistiksel tahminlerdir. Gerçek xG veya garanti değildir."
 )
