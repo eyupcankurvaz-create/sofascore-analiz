@@ -1,412 +1,523 @@
-import streamlit as st
-import requests
-from datetime import datetime
-
-# =====================================================
-# SAYFA AYARLARI
-# =====================================================
-
-st.set_page_config(
-    page_title="MATCH IQ",
-    page_icon="⚽",
-    layout="wide",
-    initial_sidebar_state="collapsed"
-)
-
-# =====================================================
-# TASARIM (HER SIRAYA 1 MAÇ)
-# =====================================================
-
-st.markdown("""
-<style>
-.stApp {
-    background:
-        radial-gradient(circle at 5% 5%, #173c60 0%, transparent 30%),
-        radial-gradient(circle at 95% 5%, #38245c 0%, transparent 30%),
-        linear-gradient(135deg,#0b1220,#111c31 55%,#101426);
-    color: #ffffff;
-}
-
-.block-container {
-    max-width: 1800px;
-    padding: 2rem 2.5rem;
-}
-
-header[data-testid="stHeader"] {
-    background: transparent;
-}
-
-h1,h2,h3,p,label {
-    color: #f4f7ff !important;
-}
-
-.brand {
-    font-size: 36px;
-    font-weight: 950;
-    letter-spacing: 2px;
-}
-
-.brand span {
-    color: #39d6c4;
-}
-
-.subtitle {
-    color: #8fa8ca;
-    font-size: 13px;
-    letter-spacing: 2px;
-}
-
-.section-heading {
-    font-size: 21px;
-    font-weight: 850;
-    margin: 26px 0 12px;
-    color: #e7efff;
-}
-
-.row-header-bar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    flex-wrap: wrap;
-    margin-bottom: 10px;
-}
-
-.row-match-title {
-    font-size: 22px;
-    font-weight: 900;
-    color: #ffffff;
-}
-
-.rank-pill {
-    display: inline-block;
-    padding: 5px 12px;
-    border-radius: 999px;
-    font-size: 13px;
-    font-weight: 850;
-    background: rgba(57, 214, 196, 0.16);
-    color: #39d6c4;
-    border: 1px solid rgba(57, 214, 196, 0.4);
-}
-
-div[data-testid="stVerticalBlockBorderWrapper"] {
-    background: linear-gradient(145deg,#1a2b45,#17243b);
-    border: 1px solid #344d70;
-    border-radius: 18px;
-    box-shadow: 0 8px 25px #0003;
-}
-
-div[data-testid="stMetric"] {
-    padding: 8px 4px;
-}
-
-div[data-testid="stMetricLabel"] {
-    color: #a9bfdc !important;
-    font-weight: 800;
-}
-
-div[data-testid="stMetricValue"] {
-    color: #ffffff !important;
-    font-weight: 900;
-}
-
-div[data-testid="stAlert"] {
-    border-radius: 14px;
-}
-
-.footer-text {
-    color: #8da6c5;
-    text-align: center;
-    font-size: 12px;
-    padding: 20px 5px;
-}
-</style>
-""", unsafe_allow_html=True)
-
-
-# =====================================================
-# API BAĞLANTISI
-# =====================================================
-
-try:
-    API_KEY = st.secrets["API_FOOTBALL_KEY"]
-except Exception:
-    st.error("API anahtarı bulunamadı. Streamlit Secrets ayarını kontrol et.")
-    st.stop()
-
-BASE_URL = "https://v3.football.api-sports.io"
-HEADERS = {"x-apisports-key": API_KEY}
-MAX_SCAN = 50
-
-
-def api_request(endpoint, params=None):
-    try:
-        response = requests.get(
-            BASE_URL + endpoint,
-            headers=HEADERS,
-            params=params,
-            timeout=20
-        )
-        response.raise_for_status()
-        data = response.json()
-
-        if data.get("errors"):
-            return []
-
-        return data.get("response", [])
-
-    except requests.exceptions.RequestException:
-        return []
-
-
-# =====================================================
-# ÖNBELLEK
-# =====================================================
-
-@st.cache_data(ttl=180, show_spinner=False)
-def get_live_matches():
-    return api_request("/fixtures", {"live": "all"})
-
-
-@st.cache_data(ttl=60, show_spinner=False)
-def get_fixture_stats(fixture_id):
-    return api_request(
-        "/fixtures/statistics",
-        {"fixture": fixture_id}
-    )
-
-
-# =====================================================
-# ANALİZ HESAPLAMALARI
-# =====================================================
-
-def get_stat(stats, name):
-    for item in stats:
-        if item.get("type") == name:
-            return item.get("value")
-    return None
-
-
-def number(value):
-    if value is None:
-        return 0
-
-    if isinstance(value, str):
-        value = value.replace("%", "")
-
-    try:
-        return float(value)
-    except (ValueError, TypeError):
-        return 0
-
-
-def calculate_team(stats):
-    shots = number(get_stat(stats, "Total Shots"))
-    target = number(get_stat(stats, "Shots on Goal"))
-    corners = number(get_stat(stats, "Corner Kicks"))
-    possession = number(get_stat(stats, "Ball Possession"))
-    inside = number(get_stat(stats, "Shots insidebox"))
-
-    pressure = (
-        shots * 2
-        + target * 4
-        + corners * 2
-        + possession * 0.15
-        + inside
-    )
-
-    threat = (
-        target * 5
-        + inside * 3
-        + shots * 1.5
-        + corners
-    )
-
-    return pressure, threat
-
-
-def goal_level(value):
-    if value < 15:
-        return "DÜŞÜK"
-    elif value < 30:
-        return "ORTA"
-    return "YÜKSEK"
-
-
-def first_half_level(ht, at, minute, goals):
-    if minute >= 45:
-        return "İLK YARI TAMAMLANDI"
-
-    remaining = max(0, 45 - minute)
-    value = (ht + at) * remaining / 45
-
-    if goals > 0:
-        value += 5
-
-    return goal_level(value)
-
-
-def second_half_level(ht, at, minute):
-    if minute >= 90:
-        return "MAÇ TAMAMLANDI"
-
-    remaining = max(0, 90 - minute)
-    value = (ht + at) * remaining / 90
-
-    return goal_level(value)
-
-
-def analyze_single_match(match, stats):
-    teams = match.get("teams", {})
-    goals = match.get("goals", {})
-
-    home = teams.get("home", {}).get("name", "")
-    away = teams.get("away", {}).get("name", "")
-    home_id = teams.get("home", {}).get("id")
-    away_id = teams.get("away", {}).get("id")
-
-    hg = goals.get("home") if goals.get("home") is not None else 0
-    ag = goals.get("away") if goals.get("away") is not None else 0
-
-    elapsed = match.get("fixture", {}).get("status", {}).get("elapsed")
-    minute = elapsed if elapsed is not None else 0
-    remaining = max(0, 90 - minute)
-
-    home_stats = []
-    away_stats = []
-
-    if len(stats) >= 2:
-        stats_map = {
-            item.get("team", {}).get("id"): item.get("statistics", [])
-            for item in stats
-        }
-        home_stats = stats_map.get(home_id, [])
-        away_stats = stats_map.get(away_id, [])
-
-    if home_stats and away_stats:
-        hp, ht = calculate_team(home_stats)
-        ap, at = calculate_team(away_stats)
-        total_threat = ht + at
-        total_pressure = hp + ap
-        chance_score = total_threat + (total_pressure * 0.25) + (remaining * 0.2) + 100
-    else:
-        # İstatistik verisi henüz açılmamış maçlar için yedek skor (4 maçı tamamlamak için)
-        ht = 10.0 if minute >= 60 else 8.0
-        at = 9.0 if minute >= 60 else 7.0
-        total_threat = ht + at
-        chance_score = (hg + ag) * 4 + (minute * 0.15) + (remaining * 0.1)
-
-    return {
-        "fixture_id": match["fixture"]["id"],
-        "home": home,
-        "away": away,
-        "hg": hg,
-        "ag": ag,
-        "elapsed": elapsed,
-        "minute": minute,
-        "total_threat": total_threat,
-        "level": goal_level(total_threat),
-        "first": first_half_level(ht, at, minute, hg + ag),
-        "second": second_half_level(ht, at, minute),
-        "chance_score": chance_score,
+<?php
+/*
+ * GOL RADAR - API-FOOTBALL V3
+ * Tek dosya: index.php
+ *
+ * API anahtarını sunucuda APIFOOTBALL_KEY ortam değişkeni olarak tanımla.
+ * PHP cURL eklentisi açık olmalı.
+ */
+
+date_default_timezone_set('Europe/Istanbul');
+
+$API_KEY = getenv('APIFOOTBALL_KEY') ?: 'BURAYA_API_ANAHTARINI_YAZ';
+$API_URL = 'https://v3.football.api-sports.io';
+$HISTORY_DIR = __DIR__ . '/radar-history';
+
+function apiGet($endpoint, $apiKey) {
+    $ch = curl_init('https://v3.football.api-sports.io/' . $endpoint);
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_HTTPHEADER => ['x-apisports-key: ' . $apiKey],
+        CURLOPT_TIMEOUT => 25
+    ]);
+
+    $response = curl_exec($ch);
+    $error = curl_error($ch);
+    $status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+
+    if ($response === false) {
+        throw new Exception('API bağlantı hatası: ' . $error);
     }
 
+    $data = json_decode($response, true);
 
-def get_auto_top4(live_matches_list):
-    analyzed = []
-    for m in live_matches_list[:MAX_SCAN]:
-        fid = m.get("fixture", {}).get("id")
-        if not fid:
-            continue
-        s_list = get_fixture_stats(fid)
-        res = analyze_single_match(m, s_list)
-        if res:
-            analyzed.append(res)
+    if ($status >= 400 || !is_array($data)) {
+        throw new Exception('API yanıt hatası. HTTP: ' . $status);
+    }
 
-    analyzed.sort(key=lambda x: x["chance_score"], reverse=True)
-    return analyzed[:4]
+    if (!empty($data['errors'])) {
+        throw new Exception('API hatası: ' . json_encode($data['errors'], JSON_UNESCAPED_UNICODE));
+    }
 
+    return $data;
+}
 
-# =====================================================
-# ANA EKRAN
-# =====================================================
+function statValue($statistics, $type) {
+    $total = 0;
 
-st.markdown(
-    '<div class="brand">MATCH <span>IQ</span></div>',
-    unsafe_allow_html=True
-)
+    foreach ($statistics as $teamStats) {
+        foreach (($teamStats['statistics'] ?? []) as $stat) {
+            if (strcasecmp($stat['type'] ?? '', $type) === 0) {
+                $value = $stat['value'] ?? 0;
+                $total += (int)str_replace('%', '', (string)$value);
+            }
+        }
+    }
 
-st.markdown(
-    '<div class="subtitle">AUTO TOP 4 GOAL CHANCE • HER SIRADA 1 MAÇ</div>',
-    unsafe_allow_html=True
-)
+    return $total;
+}
 
+function getMatchStats($match) {
+    $stats = $match['statistics'] ?? [];
 
-# =====================================================
-# OTOMATİK 4 MAÇ PANELİ (HER SIRAYA 1 MAÇ)
-# =====================================================
+    return [
+        'shots' => statValue($stats, 'Total Shots'),
+        'sot' => statValue($stats, 'Shots on Goal'),
+        'corners' => statValue($stats, 'Corner Kicks'),
+        'box' => statValue($stats, 'Shots insidebox')
+    ];
+}
 
-@st.fragment(run_every=60)
-def auto_top4_rows():
-    live_matches = get_live_matches()
+function clampScore($value) {
+    return max(0, min(100, (int)round($value)));
+}
 
-    if not live_matches:
-        st.warning("Şu anda canlı maç bulunamadı veya API verisi alınamadı.")
-        return
+function recentMomentum($fixtureId, $stats, $historyDir) {
+    if (!is_dir($historyDir)) {
+        @mkdir($historyDir, 0755, true);
+    }
 
-    top4 = get_auto_top4(live_matches)
+    if (!is_dir($historyDir) || !is_writable($historyDir)) {
+        return ['ready' => false, 'score' => 0, 'shots' => 0, 'sot' => 0, 'corners' => 0];
+    }
 
-    if not top4:
-        st.info("Gol ihtimali hesaplanacak canlı maç verisi henüz hazır değil.")
-        return
+    $file = $historyDir . '/' . (int)$fixtureId . '.json';
+    $history = [];
 
-    st.markdown(
-        f'<div class="section-heading">🔥 GOL İHTİMALİ EN YÜKSEK {len(top4)} CANLI MAÇ (HER SIRADA 1 MAÇ)</div>',
-        unsafe_allow_html=True
-    )
+    if (is_file($file)) {
+        $history = json_decode(file_get_contents($file), true) ?: [];
+    }
 
-    for idx, item in enumerate(top4):
-        home = item["home"]
-        away = item["away"]
-        hg = item["hg"]
-        ag = item["ag"]
-        elapsed = item["elapsed"]
-        min_txt = f"{elapsed}'" if elapsed is not None else "Canlı"
+    $now = time();
 
-        with st.container(border=True):
-            st.markdown(
-                f"""
-                <div class="row-header-bar">
-                    <div class="row-match-title">#{idx + 1} • {home} vs {away}</div>
-                    <div class="rank-pill">⏱️ {min_txt} • GOL İHTİMALİ: {item['level']}</div>
-                </div>
-                """,
-                unsafe_allow_html=True
-            )
+    $history[] = [
+        'time' => $now,
+        'shots' => $stats['shots'],
+        'sot' => $stats['sot'],
+        'corners' => $stats['corners'],
+        'box' => $stats['box']
+    ];
 
-            r1, r2, r3, r4, r5 = st.columns([2, 1, 1.5, 1.5, 1.5])
-            with r1:
-                st.metric("KARŞILAŞMA", f"{home} - {away}")
-            with r2:
-                st.metric("SKOR", f"{hg} - {ag}")
-            with r3:
-                st.metric("GOL İHTİMALİ", item["level"])
-            with r4:
-                st.metric("İLK YARI", item["first"])
-            with r5:
-                st.metric("İKİNCİ YARI", item["second"])
+    // Son 12 dakikalık kayıtları tut.
+    $history = array_values(array_filter($history, function ($item) use ($now) {
+        return ($now - ($item['time'] ?? 0)) <= 720;
+    }));
 
-    st.markdown("---")
-    st.markdown(
-        f"""
-        <div class="footer-text">
-            MATCH IQ • SON GÜNCELLEME: {datetime.now().strftime("%H:%M:%S")}
-            <br><br>
-            Otomatik yenileme: 60 saniye • Her satırda 1 maç listelenir.
+    @file_put_contents($file, json_encode($history), LOCK_EX);
+
+    // Yaklaşık 9-11 dakika önceki en uygun kaydı bul.
+    $oldest = null;
+    $bestDiff = PHP_INT_MAX;
+
+    foreach ($history as $item) {
+        $age = $now - $item['time'];
+
+        if ($age >= 540 && $age <= 660) {
+            $diff = abs(600 - $age);
+
+            if ($diff < $bestDiff) {
+                $bestDiff = $diff;
+                $oldest = $item;
+            }
+        }
+    }
+
+    if (!$oldest) {
+        return ['ready' => false, 'score' => 0, 'shots' => 0, 'sot' => 0, 'corners' => 0];
+    }
+
+    $shots = max(0, $stats['shots'] - $oldest['shots']);
+    $sot = max(0, $stats['sot'] - $oldest['sot']);
+    $corners = max(0, $stats['corners'] - $oldest['corners']);
+    $box = max(0, $stats['box'] - $oldest['box']);
+
+    $score = clampScore(
+        ($shots * 5) +
+        ($sot * 12) +
+        ($corners * 5) +
+        ($box * 7)
+    );
+
+    return [
+        'ready' => true,
+        'score' => $score,
+        'shots' => $shots,
+        'sot' => $sot,
+        'corners' => $corners
+    ];
+}
+
+function getTopMatches($apiKey, $historyDir) {
+    if (!$apiKey || $apiKey === 'BURAYA_API_ANAHTARINI_YAZ') {
+        throw new Exception('API anahtarını index.php dosyasına eklemelisin.');
+    }
+
+    // Canlı maçları getir.
+    $liveData = apiGet('fixtures?live=all', $apiKey);
+    $liveMatches = $liveData['response'] ?? [];
+
+    if (!$liveMatches) {
+        return [];
+    }
+
+    // API-Football ids parametresi en fazla 20 maç kabul eder.
+    $ids = array_map(function ($match) {
+        return $match['fixture']['id'];
+    }, $liveMatches);
+
+    $detailedMatches = [];
+
+    foreach (array_chunk($ids, 20) as $batch) {
+        $idString = implode('-', $batch);
+        $detailData = apiGet('fixtures?ids=' . $idString, $apiKey);
+
+        foreach (($detailData['response'] ?? []) as $match) {
+            $detailedMatches[] = $match;
+        }
+    }
+
+    $results = [];
+
+    foreach ($detailedMatches as $match) {
+        $fixture = $match['fixture'] ?? [];
+        $teams = $match['teams'] ?? [];
+        $goals = $match['goals'] ?? [];
+        $league = $match['league'] ?? [];
+
+        $fixtureId = $fixture['id'] ?? 0;
+        if (!$fixtureId) continue;
+
+        $status = $fixture['status']['short'] ?? '';
+        if (!in_array($status, ['1H', '2H', 'HT', 'ET', 'BT', 'LIVE'], true)) {
+            continue;
+        }
+
+        $stats = getMatchStats($match);
+
+        // Genel maç baskısı puanı.
+        $overall = clampScore(
+            ($stats['shots'] * 2) +
+            ($stats['sot'] * 8) +
+            ($stats['corners'] * 3) +
+            ($stats['box'] * 4)
+        );
+
+        $momentum = recentMomentum($fixtureId, $stats, $historyDir);
+
+        // Son 10 dakika verisi hazırsa ivmeye daha fazla ağırlık ver.
+        $finalScore = $momentum['ready']
+            ? clampScore(($overall * 0.45) + ($momentum['score'] * 0.55))
+            : $overall;
+
+        $results[] = [
+            'id' => $fixtureId,
+            'home' => $teams['home']['name'] ?? 'Ev sahibi',
+            'away' => $teams['away']['name'] ?? 'Deplasman',
+            'homeLogo' => $teams['home']['logo'] ?? '',
+            'awayLogo' => $teams['away']['logo'] ?? '',
+            'homeGoals' => $goals['home'] ?? 0,
+            'awayGoals' => $goals['away'] ?? 0,
+            'minute' => $fixture['status']['elapsed'] ?? 0,
+            'status' => $status,
+            'league' => $league['name'] ?? '',
+            'country' => $league['country'] ?? '',
+            'score' => $finalScore,
+            'overall' => $overall,
+            'momentum' => $momentum,
+            'stats' => $stats
+        ];
+    }
+
+    usort($results, function ($a, $b) {
+        return $b['score'] <=> $a['score'];
+    });
+
+    return array_slice($results, 0, 4);
+}
+
+// Sayfa kendi kendine veri yenileyebilir.
+if (isset($_GET['data'])) {
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store');
+
+    try {
+        echo json_encode([
+            'success' => true,
+            'matches' => getTopMatches($API_KEY, $HISTORY_DIR),
+            'updated' => date('H:i:s')
+        ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    } catch (Throwable $e) {
+        http_response_code(500);
+        echo json_encode([
+            'success' => false,
+            'error' => $e->getMessage()
+        ], JSON_UNESCAPED_UNICODE);
+    }
+    exit;
+}
+?>
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Gol Radar | Canlı Maç Analizi</title>
+<style>
+*{box-sizing:border-box}
+body{
+    margin:0;
+    background:#0b1220;
+    color:#fff;
+    font-family:Arial,sans-serif;
+}
+.container{
+    max-width:850px;
+    margin:30px auto;
+    padding:16px;
+}
+.header{
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    gap:10px;
+    margin-bottom:22px;
+}
+h1{font-size:25px;margin:0}
+.logo{color:#38e08a}
+.updated{font-size:12px;color:#9ba9bd}
+.subtitle{color:#9ba9bd;font-size:14px;margin:8px 0 22px}
+.card{
+    background:#151f31;
+    border:1px solid #26364d;
+    border-radius:15px;
+    padding:17px;
+    margin-bottom:14px;
+}
+.league{
+    font-size:12px;
+    color:#9ba9bd;
+    margin-bottom:15px;
+}
+.teams{
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    gap:8px;
+}
+.team{
+    flex:1;
+    text-align:center;
+    font-weight:bold;
+    font-size:14px;
+}
+.team img{
+    width:38px;
+    height:38px;
+    object-fit:contain;
+    display:block;
+    margin:0 auto 8px;
+}
+.score{
+    font-size:25px;
+    font-weight:bold;
+    white-space:nowrap;
+}
+.minute{
+    color:#ff6464;
+    font-size:13px;
+    margin-top:12px;
+    text-align:center;
+}
+.scoreline{
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    margin-top:17px;
+    font-size:13px;
+}
+.bar{
+    height:9px;
+    background:#29364b;
+    border-radius:20px;
+    overflow:hidden;
+    margin-top:8px;
+}
+.bar span{
+    display:block;
+    height:100%;
+    background:#38e08a;
+    border-radius:20px;
+}
+.details{
+    display:flex;
+    justify-content:space-around;
+    flex-wrap:wrap;
+    gap:10px;
+    margin-top:15px;
+    color:#c4cede;
+    font-size:12px;
+}
+.momentum{
+    background:#101a2a;
+    padding:12px;
+    border-radius:10px;
+    margin-top:13px;
+    font-size:12px;
+    color:#c4cede;
+    line-height:1.8;
+}
+.momentum strong{color:#38e08a}
+.empty,.error{
+    text-align:center;
+    padding:30px 15px;
+    color:#c4cede;
+    background:#151f31;
+    border-radius:12px;
+}
+.error{color:#ff9999}
+.footer{
+    color:#8492a8;
+    font-size:11px;
+    line-height:1.6;
+    margin-top:20px;
+}
+.refresh{
+    background:#38e08a;
+    color:#07130d;
+    border:0;
+    padding:10px 14px;
+    border-radius:8px;
+    font-weight:bold;
+    cursor:pointer;
+}
+</style>
+</head>
+<body>
+<div class="container">
+    <div class="header">
+        <h1>⚽ <span class="logo">GOL</span> RADAR</h1>
+        <button class="refresh" onclick="loadMatches()">Yenile ↻</button>
+    </div>
+
+    <div class="subtitle">
+        Canlı maçlar arasından baskısı yüksek ilk 4 karşılaşma.
+        <span id="updated" class="updated"></span>
+    </div>
+
+    <div id="matches">
+        <div class="empty">Canlı maçlar yükleniyor...</div>
+    </div>
+
+    <div class="footer">
+        Veriler API-Football üzerinden alınır. Gol baskısı ve ivme puanı istatistiksel
+        bir sıralama tahminidir; gol olacağını garanti etmez. Son 10 dakika puanı,
+        sunucuda biriken istatistik kayıtlarından yaklaşık olarak hesaplanır.
+    </div>
+</div>
+
+<script>
+function escapeHtml(value) {
+    return String(value ?? '').replace(/[&<>"']/g, function(c) {
+        return {
+            '&':'&amp;',
+            '<':'&lt;',
+            '>':'&gt;',
+            '"':'&quot;',
+            "'":'&#39;'
+        }[c];
+    });
+}
+
+function renderMatch(m) {
+    const minute = m.minute ? m.minute + "'" : m.status;
+    const momentum = m.momentum || {};
+    const momentumText = momentum.ready
+        ? `<strong>Son 10 dakika:</strong>
+           ${momentum.shots} şut ·
+           ${momentum.sot} isabetli şut ·
+           ${momentum.corners} korner
+           <br><strong>İvme puanı: ${momentum.score}/100</strong>`
+        : 'Son 10 dakika ivmesi hesaplanıyor. Birkaç dakika sonra tekrar kontrol et.';
+
+    return `
+    <div class="card">
+        <div class="league">
+            ${escapeHtml(m.country)} · ${escapeHtml(m.league)}
         </div>
-        """,
-        unsafe_allow_html=True
-    )
 
+        <div class="teams">
+            <div class="team">
+                ${m.homeLogo ? `<img src="${escapeHtml(m.homeLogo)}" alt="">` : ''}
+                ${escapeHtml(m.home)}
+            </div>
 
-auto_top4_rows()
+            <div class="score">
+                ${escapeHtml(m.homeGoals)} - ${escapeHtml(m.awayGoals)}
+            </div>
+
+            <div class="team">
+                ${m.awayLogo ? `<img src="${escapeHtml(m.awayLogo)}" alt="">` : ''}
+                ${escapeHtml(m.away)}
+            </div>
+        </div>
+
+        <div class="minute">● CANLI · ${escapeHtml(minute)}</div>
+
+        <div class="scoreline">
+            <span>Gol baskısı</span>
+            <strong>${m.score}/100</strong>
+        </div>
+
+        <div class="bar">
+            <span style="width:${Math.max(0, Math.min(100, Number(m.score)))}%"></span>
+        </div>
+
+        <div class="details">
+            <span>⚽ Şut: ${m.stats.shots}</span>
+            <span>🎯 İsabet: ${m.stats.sot}</span>
+            <span>🚩 Korner: ${m.stats.corners}</span>
+            <span>🥅 Ceza sahası şutu: ${m.stats.box}</span>
+        </div>
+
+        <div class="momentum">${momentumText}</div>
+    </div>`;
+}
+
+async function loadMatches() {
+    const container = document.getElementById('matches');
+    container.innerHTML = '<div class="empty">Maçlar kontrol ediliyor...</div>';
+
+    try {
+        const response = await fetch('?data=1&_=' + Date.now(), {
+            cache: 'no-store'
+        });
+
+        const data = await response.json();
+
+        if (!data.success) {
+            throw new Error(data.error || 'Veriler alınamadı.');
+        }
+
+        document.getElementById('updated').textContent =
+            ' · Son güncelleme: ' + data.updated;
+
+        if (!data.matches.length) {
+            container.innerHTML =
+                '<div class="empty">Şu anda canlı maç bulunamadı.</div>';
+            return;
+        }
+
+        container.innerHTML = data.matches.map(renderMatch).join('');
+
+    } catch (error) {
+        container.innerHTML =
+            '<div class="error">Hata: ' + escapeHtml(error.message) + '</div>';
+    }
+}
+
+loadMatches();
+setInterval(loadMatches, 60000);
+</script>
+</body>
+</html>
