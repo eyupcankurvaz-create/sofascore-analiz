@@ -1,561 +1,622 @@
-<!DOCTYPE html>
-<html lang="tr">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>GolOlasılık IQ — Canlı Gol İhtimali Motoru</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <style>
-    body {
-      font-family: 'Inter', sans-serif;
-      background-color: #0b0f17;
-      color: #e2e8f0;
-    }
-    /* Özel Kaydırma Çubuğu */
-    ::-webkit-scrollbar { width: 6px; height: 6px; }
-    ::-webkit-scrollbar-track { background: #0f1522; }
-    ::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 3px; }
-    ::-webkit-scrollbar-thumb:hover { background: #334155; }
+import streamlit as st
+import requests
+import math
+from datetime import datetime
 
-    /* Dairesel İlerleme Animasyonu */
-    .circle-progress {
-      transition: stroke-dashoffset 0.6s cubic-bezier(0.4, 0, 0.2, 1), stroke 0.4s ease;
-      transform: rotate(-90deg);
-      transform-origin: 50% 50%;
-    }
-  </style>
-</head>
-<body class="min-h-screen flex flex-col selection:bg-emerald-500/30 selection:text-emerald-200">
+# =====================================================
+# SAYFA AYARLARI
+# =====================================================
 
-  <!-- Üst Navigasyon -->
-  <header class="border-b border-slate-800/80 bg-[#0d121d]/95 backdrop-blur sticky top-0 z-30">
-    <div class="max-w-[1440px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-      <div class="flex items-center gap-6">
-        <!-- Logo -->
-        <div class="flex items-center gap-2">
-          <span class="text-xl font-extrabold tracking-tight text-white">Gol<span class="text-emerald-400 italic">IQ</span></span>
-          <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-rose-500/10 text-rose-400 border border-rose-500/20">
-            <span class="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse"></span> CANLI MOTOR
-          </span>
+st.set_page_config(
+    page_title="MATCH IQ — En Yüksek 4 Gol İhtimali",
+    page_icon="⚽",
+    layout="wide",
+    initial_sidebar_state="expanded"
+)
+
+# =====================================================
+# TASARIM (BÜYÜK YAZILAR & KOYU TEMA)
+# =====================================================
+
+st.markdown("""
+<style>
+.stApp {
+    background:
+        radial-gradient(circle at 5% 5%, #173c60 0%, transparent 30%),
+        radial-gradient(circle at 95% 5%, #38245c 0%, transparent 30%),
+        linear-gradient(135deg,#0b1220,#111c31 55%,#101426);
+    color: #ffffff;
+    font-size: 16px;
+}
+
+.block-container {
+    max-width: 1850px;
+    padding: 2rem 2.5rem;
+}
+
+header[data-testid="stHeader"] {
+    background: transparent;
+}
+
+section[data-testid="stSidebar"] {
+    background: linear-gradient(180deg,#14243c,#171a32);
+    border-right: 1px solid #334b70;
+}
+
+h1 {
+    font-size: 34px !important;
+    color: #f4f7ff !important;
+}
+
+h2 {
+    font-size: 26px !important;
+    color: #f4f7ff !important;
+}
+
+h3 {
+    font-size: 21px !important;
+    line-height: 1.35 !important;
+    color: #f4f7ff !important;
+}
+
+p, label, .stMarkdown, .stCaption {
+    color: #f4f7ff !important;
+}
+
+.stCaption {
+    font-size: 15px !important;
+    color: #b7cde8 !important;
+}
+
+.brand {
+    font-size: 40px;
+    font-weight: 950;
+    letter-spacing: 2px;
+}
+
+.brand span {
+    color: #39d6c4;
+}
+
+.subtitle {
+    color: #9cb6d8;
+    font-size: 15px;
+    letter-spacing: 1.5px;
+    font-weight: 600;
+}
+
+.section-heading {
+    font-size: 25px;
+    font-weight: 900;
+    margin: 28px 0 14px;
+    color: #eef5ff;
+}
+
+div[data-testid="stVerticalBlockBorderWrapper"] {
+    background: linear-gradient(145deg,#1a2b45,#17243b);
+    border: 1px solid #38547a;
+    border-radius: 18px;
+    padding: 8px;
+    box-shadow: 0 8px 25px #0004;
+}
+
+div[data-testid="stMetric"] {
+    padding: 10px 4px;
+}
+
+div[data-testid="stMetricLabel"] {
+    color: #bdd2ee !important;
+    font-size: 14px !important;
+    font-weight: 800;
+    letter-spacing: 0.5px;
+}
+
+div[data-testid="stMetricValue"] {
+    color: #ffffff !important;
+    font-size: 34px !important;
+    font-weight: 950;
+}
+
+div[data-testid="stSelectbox"] > div > div {
+    background: #233b5c;
+    border-color: #47688f;
+    color: white;
+    font-size: 15px;
+}
+
+div[data-testid="stSelectbox"] label {
+    color: #d6e6fa !important;
+    font-size: 15px !important;
+    font-weight: 700;
+}
+
+div[data-testid="stAlert"] {
+    border-radius: 14px;
+    font-size: 15px;
+}
+
+div[data-testid="stButton"] button {
+    border-radius: 11px;
+    background: #1d4d78;
+    color: #ffffff;
+    border: 1px solid #538ec4;
+    font-size: 15px;
+    font-weight: 800;
+    padding: 0.55rem 1rem;
+}
+
+div[data-testid="stButton"] button:hover {
+    background: #256196;
+    border-color: #72aee3;
+}
+
+.sidebar-info {
+    background: #203956;
+    border: 1px solid #42658b;
+    border-radius: 12px;
+    padding: 15px;
+    color: #e6f1ff;
+    font-size: 15px;
+    line-height: 1.5;
+}
+
+.rank-badge {
+    display: inline-block;
+    padding: 5px 12px;
+    border-radius: 999px;
+    font-size: 14px;
+    font-weight: 850;
+    letter-spacing: 0.8px;
+    background: rgba(57, 214, 196, 0.16);
+    color: #4ef0dd;
+    border: 1px solid rgba(57, 214, 196, 0.45);
+    margin-bottom: 10px;
+}
+
+.prob-bar-bg {
+    width: 100%;
+    height: 14px;
+    background: #0d1626;
+    border: 1px solid #2e4669;
+    border-radius: 999px;
+    overflow: hidden;
+    margin-top: 10px;
+    margin-bottom: 8px;
+}
+
+.prob-bar-fill-teal {
+    height: 100%;
+    background: linear-gradient(90deg, #1fa29a, #39d6c4);
+    border-radius: 999px;
+}
+
+.prob-bar-fill-purple {
+    height: 100%;
+    background: linear-gradient(90deg, #6c47ff, #b16bff);
+    border-radius: 999px;
+}
+
+.prob-bar-fill-amber {
+    height: 100%;
+    background: linear-gradient(90deg, #d97706, #fbbf24);
+    border-radius: 999px;
+}
+
+.footer-text {
+    color: #9cb6d8;
+    text-align: center;
+    font-size: 14px;
+    padding: 22px 8px;
+    line-height: 1.6;
+}
+</style>
+""", unsafe_allow_html=True)
+
+
+# =====================================================
+# API BAĞLANTISI
+# =====================================================
+
+try:
+    API_KEY = st.secrets["API_FOOTBALL_KEY"]
+except Exception:
+    st.error("API anahtarı bulunamadı. Streamlit Secrets ayarını kontrol et.")
+    st.stop()
+
+BASE_URL = "https://v3.football.api-sports.io"
+HEADERS = {"x-apisports-key": API_KEY}
+MAX_SCAN_MATCHES = 40
+
+
+def api_request(endpoint, params=None):
+    try:
+        response = requests.get(
+            BASE_URL + endpoint,
+            headers=HEADERS,
+            params=params,
+            timeout=20
+        )
+        response.raise_for_status()
+        data = response.json()
+
+        if data.get("errors"):
+            return []
+
+        return data.get("response", [])
+
+    except requests.exceptions.RequestException:
+        return []
+
+
+# =====================================================
+# ÖNBELLEK
+# =====================================================
+
+@st.cache_data(ttl=180, show_spinner=False)
+def get_live_matches():
+    return api_request("/fixtures", {"live": "all"})
+
+
+@st.cache_data(ttl=60, show_spinner=False)
+def get_fixture(fixture_id):
+    return api_request("/fixtures", {"id": fixture_id})
+
+
+@st.cache_data(ttl=60, show_spinner=False)
+def get_fixture_stats(fixture_id):
+    return api_request(
+        "/fixtures/statistics",
+        {"fixture": fixture_id}
+    )
+
+
+# =====================================================
+# 1 GOL İHTİMALİ MODELİ (HAM VERİ GİZLİ)
+# =====================================================
+
+def _get_stat(stats, name):
+    for item in stats:
+        if item.get("type") == name:
+            return item.get("value")
+    return None
+
+
+def _number(value):
+    if value is None:
+        return 0.0
+    if isinstance(value, str):
+        value = value.replace("%", "").strip()
+    try:
+        return float(value)
+    except (ValueError, TypeError):
+        return 0.0
+
+
+def _sigmoid(x):
+    x = max(-20.0, min(20.0, x))
+    return 1.0 / (1.0 + math.exp(-x))
+
+
+def compute_team_goal_rate(stats, minute):
+    shots = _number(_get_stat(stats, "Total Shots"))
+    target = _number(_get_stat(stats, "Shots on Goal"))
+    inside = _number(_get_stat(stats, "Shots insidebox"))
+    corners = _number(_get_stat(stats, "Corner Kicks"))
+    possession = _number(_get_stat(stats, "Ball Possession"))
+
+    eff_min = max(1.0, float(minute))
+
+    attack_index = (
+        (target * 4.2)
+        + (inside * 2.6)
+        + (shots * 1.2)
+        + (corners * 0.9)
+        + (max(0.0, possession - 50.0) * 0.08)
+    ) / eff_min
+
+    rate_per_min = 0.008 + (_sigmoid((attack_index - 1.4) * 1.6) * 0.032)
+    return rate_per_min
+
+
+def prob_at_least_one_goal(lambda_rate, horizon_minutes):
+    if horizon_minutes <= 0:
+        return 0.0
+    lam = max(0.0, lambda_rate * horizon_minutes)
+    p = 1.0 - math.exp(-lam)
+    return round(min(99.0, max(1.0, p * 100.0)), 1)
+
+
+def prob_band(prob):
+    if prob >= 65.0:
+        return "YÜKSEK İHTİMAL"
+    elif prob >= 40.0:
+        return "ORTA İHTİMAL"
+    return "DÜŞÜK İHTİMAL"
+
+
+def render_bar(pct, variant="teal"):
+    clamped = max(0.0, min(100.0, pct))
+    cls = {
+        "teal": "prob-bar-fill-teal",
+        "purple": "prob-bar-fill-purple",
+        "amber": "prob-bar-fill-amber",
+    }.get(variant, "prob-bar-fill-teal")
+
+    st.markdown(
+        f"""
+        <div class="prob-bar-bg">
+            <div class="{cls}" style="width: {clamped}%;"></div>
         </div>
+        """,
+        unsafe_allow_html=True
+    )
 
-        <!-- Menü -->
-        <nav class="hidden md:flex items-center gap-1 text-sm font-medium">
-          <button class="px-3 py-1.5 rounded-lg bg-emerald-500/10 text-emerald-400 font-semibold">Olasılık Akışı</button>
-          <button onclick="simulateLiveTick()" class="px-3 py-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800/60 transition">Veri Simülasyonu Tetikle ↻</button>
-        </nav>
-      </div>
 
-      <!-- Sağ Arama & Filtre -->
-      <div class="flex items-center gap-3">
-        <div class="relative hidden sm:block">
-          <svg class="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
-          <input id="searchInput" type="text" placeholder="Takım veya lig ara..." class="bg-[#131a29] border border-slate-800 text-sm text-slate-200 placeholder-slate-500 rounded-lg pl-9 pr-4 py-1.5 w-60 focus:outline-none focus:border-emerald-500/50 transition" />
-        </div>
-      </div>
-    </div>
-  </header>
+def build_match_analysis(match, stats=None):
+    teams = match["teams"]
+    goals = match["goals"]
 
-  <!-- Alt Başlık & Özet Bilgi -->
-  <section class="max-w-[1440px] w-full mx-auto px-4 sm:px-6 pt-6 pb-4">
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-      <div class="flex items-center gap-3.5">
-        <div class="w-11 h-11 rounded-xl bg-emerald-500/10 border border-emerald-500/25 flex items-center justify-center text-emerald-400 shadow-lg shadow-emerald-950/30">
-          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"/></svg>
-        </div>
-        <div>
-          <h1 class="text-xl sm:text-2xl font-bold text-white tracking-tight">1 Gol Olma İhtimali</h1>
-          <p class="text-xs text-slate-400 mt-0.5 flex items-center gap-2">
-            <span class="inline-block w-2 h-2 rounded-full bg-emerald-400"></span>
-            <span>Ham istatistikler gizlendi • Sadece model olasılık çıktıları gösteriliyor</span>
-          </p>
-        </div>
-      </div>
+    home = teams["home"]["name"]
+    away = teams["away"]["name"]
+    home_id = teams["home"]["id"]
+    away_id = teams["away"]["id"]
 
-      <!-- Kaynak Filtresi -->
-      <div class="inline-flex p-1 rounded-xl bg-[#121826] border border-slate-800/90 self-start">
-        <button onclick="setLeagueFilter('all')" id="btn-all" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-500 text-slate-950 transition">Tüm Canlılar</button>
-        <button onclick="setLeagueFilter('top')" id="btn-top" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-white transition">Majör Ligler</button>
-      </div>
-    </div>
-  </section>
+    hg = goals["home"] if goals["home"] is not None else 0
+    ag = goals["away"] if goals["away"] is not None else 0
 
-  <!-- Ana İçerik Grid -->
-  <main class="max-w-[1440px] w-full mx-auto px-4 sm:px-6 pb-12 grid grid-cols-1 lg:grid-cols-12 gap-6 flex-1">
-    
-    <!-- SOL PANEL: Maç Listesi (7 Kolon) -->
-    <div class="lg:col-span-7 bg-[#111724] border border-slate-800/80 rounded-2xl p-4 sm:p-5 flex flex-col">
-      
-      <!-- Seviye Sekmeleri -->
-      <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-800/80">
-        <div class="flex flex-wrap items-center gap-1.5" id="tierTabs">
-          <button data-tier="all" class="tier-btn active px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-white transition">
-            Tümü <span id="count-all" class="ml-1 text-slate-400">0</span>
-          </button>
-          <button data-tier="high" class="tier-btn px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:bg-slate-800/50 transition">
-            Yüksek İhtimal <span id="count-high" class="ml-1 text-emerald-400">0</span>
-          </button>
-          <button data-tier="medium" class="tier-btn px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:bg-slate-800/50 transition">
-            Orta İhtimal <span id="count-medium" class="ml-1 text-amber-400">0</span>
-          </button>
-          <button data-tier="low" class="tier-btn px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:bg-slate-800/50 transition">
-            Düşük İhtimal <span id="count-low" class="ml-1 text-slate-500">0</span>
-          </button>
-        </div>
+    elapsed = match["fixture"]["status"].get("elapsed")
+    minute = elapsed if elapsed is not None else 0
+    status_short = str(match["fixture"]["status"].get("short", ""))
 
-        <select id="sortSelect" class="bg-[#161e2e] border border-slate-800 text-xs text-slate-300 rounded-lg px-2.5 py-1.5 focus:outline-none">
-          <option value="prob_desc">Sırala: En Yüksek İhtimal</option>
-          <option value="min_desc">Sırala: Maç Dakikası</option>
-        </select>
-      </div>
+    rem_match = max(0, 90 - minute)
+    rem_half = max(0, 45 - minute) if minute < 45 else 0
 
-      <!-- Tablo Başlıkları -->
-      <div class="grid grid-cols-12 text-[11px] font-semibold uppercase tracking-wider text-slate-500 px-3 pt-4 pb-2">
-        <div class="col-span-5">Karşılaşma</div>
-        <div class="col-span-2 text-center">Skor</div>
-        <div class="col-span-3">Takım Payı</div>
-        <div class="col-span-2 text-right">1 Gol İhtimali</div>
-      </div>
+    home_stats = []
+    away_stats = []
 
-      <!-- Maç Satırları Container -->
-      <div id="matchList" class="space-y-2.5 mt-1 overflow-y-auto max-h-[640px] pr-1">
-        <!-- JS ile dinamik dolacak -->
-      </div>
-    </div>
-
-    <!-- SAĞ PANEL: Seçili Maçın Derin Olasılık Analizi (5 Kolon) -->
-    <div id="detailPanel" class="lg:col-span-5 bg-gradient-to-b from-[#131d2b] via-[#111724] to-[#0f1420] border border-slate-800/90 rounded-2xl p-5 sm:p-6 flex flex-col justify-between sticky top-20 h-fit">
-      <!-- JS ile dinamik dolacak -->
-    </div>
-
-  </main>
-
-  <script>
-    // Örnek Canlı Veri Seti (Ham istatistik yok, sadece olasılık modeli çıktıları mevcut)
-    let matches = [
-      {
-        id: 1,
-        league: "LaLiga 2",
-        isTop: false,
-        minute: "68'",
-        home: { name: "Reus FC Reddis", short: "RR", score: 1, goalProb: 18 },
-        away: { name: "Real Sociedad B", short: "RS", score: 0, goalProb: 64 },
-        totalGoalProb: 74, // En az 1 gol daha olma ihtimali (%)
-        window10MinProb: 46, // Önümüzdeki 10 dk içinde gol olma ihtimali (%)
-        trend: [32, 35, 38, 44, 51, 58, 63, 69, 71, 74], // Son 10 dakikalık olasılık eğrisi
-        modelNote: "Deplasman ekibinin gol üretme olasılığı son 10 dakikada ivmelendi."
-      },
-      {
-        id: 2,
-        league: "Premier League",
-        isTop: true,
-        minute: "79'",
-        home: { name: "Brighton", short: "BHA", score: 1, goalProb: 54 },
-        away: { name: "Sunderland", short: "SUN", score: 1, goalProb: 49 },
-        totalGoalProb: 83,
-        window10MinProb: 61,
-        trend: [48, 50, 55, 60, 64, 70, 74, 78, 81, 83],
-        modelNote: "İki takımın da skor üretme olasılığı kritik eşik üzerinde."
-      },
-      {
-        id: 3,
-        league: "LaLiga",
-        isTop: true,
-        minute: "41'",
-        home: { name: "Girona", short: "GIR", score: 0, goalProb: 26 },
-        away: { name: "Alavés", short: "ALA", score: 1, goalProb: 29 },
-        totalGoalProb: 48,
-        window10MinProb: 22,
-        trend: [52, 50, 49, 47, 45, 46, 48, 47, 49, 48],
-        modelNote: "Mevcut oyun temposunda gol olasılığı dengeli seyrediyor."
-      },
-      {
-        id: 4,
-        league: "Segunda División",
-        isTop: false,
-        minute: "54'",
-        home: { name: "Castellón", short: "CAS", score: 1, goalProb: 14 },
-        away: { name: "Albacete", short: "ALB", score: 1, goalProb: 19 },
-        totalGoalProb: 29,
-        window10MinProb: 11,
-        trend: [41, 39, 37, 35, 34, 32, 31, 30, 29, 29],
-        modelNote: "Her iki taraf için de yakın vadeli gol ihtimali düşük."
-      },
-      {
-        id: 5,
-        league: "Süper Lig",
-        isTop: true,
-        minute: "82'",
-        home: { name: "Beşiktaş", short: "BJK", score: 2, goalProb: 68 },
-        away: { name: "Göztepe", short: "GÖZ", score: 1, goalProb: 31 },
-        totalGoalProb: 86,
-        window10MinProb: 67,
-        trend: [55, 58, 62, 65, 69, 73, 77, 80, 84, 86],
-        modelNote: "Maç sonu kırılma olasılığı maksimum seviyeye ulaştı."
-      }
-    ];
-
-    let selectedMatchId = 2;
-    let activeTier = 'all';
-    let leagueFilter = 'all';
-    let searchQuery = '';
-
-    // Olasılık seviyesine göre renk ve etiket döndürür
-    function getProbMeta(prob) {
-      if (prob >= 70) {
-        return {
-          tier: 'high',
-          label: 'Yüksek',
-          color: '#10b981', // Emerald
-          textClass: 'text-emerald-400',
-          bgClass: 'bg-emerald-500/10 border-emerald-500/30'
-        };
-      } else if (prob >= 45) {
-        return {
-          tier: 'medium',
-          label: 'Orta',
-          color: '#f59e0b', // Amber
-          textClass: 'text-amber-400',
-          bgClass: 'bg-amber-500/10 border-amber-500/30'
-        };
-      } else {
-        return {
-          tier: 'low',
-          label: 'Düşük',
-          color: '#64748b', // Slate
-          textClass: 'text-slate-400',
-          bgClass: 'bg-slate-800/60 border-slate-700/50'
-        };
-      }
-    }
-
-    // Dairesel SVG Gösterge Oluşturucu
-    function renderCircleGauge(prob, size = 48, strokeWidth = 4) {
-      const meta = getProbMeta(prob);
-      const radius = (size - strokeWidth) / 2;
-      const circumference = 2 * Math.PI * radius;
-      const offset = circumference - (prob / 100) * circumference;
-
-      return `
-        <div class="relative inline-flex items-center justify-center" style="width:${size}px;height:${size}px;">
-          <svg class="w-full h-full" viewBox="0 0 ${size} ${size}">
-            <circle cx="${size/2}" cy="${size/2}" r="${radius}" fill="none" stroke="#1e293b" stroke-width="${strokeWidth}" />
-            <circle class="circle-progress" cx="${size/2}" cy="${size/2}" r="${radius}" fill="none"
-              stroke="${meta.color}" stroke-width="${strokeWidth}" stroke-linecap="round"
-              stroke-dasharray="${circumference}" stroke-dashoffset="${offset}" />
-          </svg>
-          <span class="absolute text-xs font-extrabold text-white">%${prob}</span>
-        </div>
-      `;
-    }
-
-    // Sol Liste Render
-    function renderMatchList() {
-      const container = document.getElementById('matchList');
-      const sortBy = document.getElementById('sortSelect').value;
-
-      // Sayaçları güncelle
-      document.getElementById('count-all').textContent = matches.length;
-      document.getElementById('count-high').textContent = matches.filter(m => m.totalGoalProb >= 70).length;
-      document.getElementById('count-medium').textContent = matches.filter(m => m.totalGoalProb >= 45 && m.totalGoalProb < 70).length;
-      document.getElementById('count-low').textContent = matches.filter(m => m.totalGoalProb < 45).length;
-
-      let filtered = matches.filter(m => {
-        const meta = getProbMeta(m.totalGoalProb);
-        if (activeTier !== 'all' && meta.tier !== activeTier) return false;
-        if (leagueFilter === 'top' && !m.isTop) return false;
-        if (searchQuery) {
-          const q = searchQuery.toLowerCase();
-          const matchText = `${m.home.name} ${m.away.name} ${m.league}`.toLowerCase();
-          if (!matchText.includes(q)) return false;
+    if stats and len(stats) >= 2:
+        stats_map = {
+            item.get("team", {}).get("id"): item.get("statistics", [])
+            for item in stats
         }
-        return true;
-      });
+        home_stats = stats_map.get(home_id, [])
+        away_stats = stats_map.get(away_id, [])
 
-      filtered.sort((a, b) => {
-        if (sortBy === 'prob_desc') return b.totalGoalProb - a.totalGoalProb;
-        return parseInt(b.minute) - parseInt(a.minute);
-      });
+    # İstatistik varsa model oranını kullan; yoksa maç dakikasına göre baz yoğunluk uygula
+    if home_stats and away_stats:
+        home_rate = compute_team_goal_rate(home_stats, minute)
+        away_rate = compute_team_goal_rate(away_stats, minute)
+    else:
+        base_factor = 0.015 if minute >= 60 else 0.012
+        home_rate = base_factor
+        away_rate = base_factor * 0.92
 
-      if (filtered.length === 0) {
-        container.innerHTML = `<div class="text-center py-12 text-sm text-slate-500">Kriterlere uygun karşılaşma bulunamadı.</div>`;
-        return;
-      }
+    combined_rate = home_rate + away_rate
 
-      container.innerHTML = filtered.map(m => {
-        const meta = getProbMeta(m.totalGoalProb);
-        const isSelected = m.id === selectedMatchId;
+    p_next_10 = prob_at_least_one_goal(combined_rate, min(10, rem_match))
+    p_rest_match = prob_at_least_one_goal(combined_rate, rem_match)
+    p_rest_half = prob_at_least_one_goal(combined_rate, rem_half) if minute < 45 else 0.0
+    p_home_1goal = prob_at_least_one_goal(home_rate, rem_match)
+    p_away_1goal = prob_at_least_one_goal(away_rate, rem_match)
 
-        return `
-          <div onclick="selectMatch(${m.id})"
-            class="cursor-pointer rounded-xl p-3.5 border transition-all duration-200 ${
-              isSelected
-                ? 'bg-[#172133] border-emerald-500/50 shadow-lg shadow-emerald-950/20'
-                : 'bg-[#131a29]/70 border-slate-800/70 hover:bg-[#161f30] hover:border-slate-700'
-            }">
-            
-            <!-- Üst Satır: Dakika & Lig -->
-            <div class="flex items-center justify-between text-[11px] mb-2">
-              <div class="flex items-center gap-2">
-                <span class="font-bold text-rose-400 flex items-center gap-1">
-                  <span class="w-1.5 h-1.5 rounded-full bg-rose-500 animate-ping"></span> ${m.minute}
-                </span>
-                <span class="text-slate-500 font-medium">${m.league}</span>
-              </div>
-              <span class="text-[11px] font-medium ${meta.textClass}">${meta.label} Olasılık</span>
-            </div>
+    rank_score = (p_rest_match * 0.65) + (p_next_10 * 0.35)
 
-            <!-- Orta Grid -->
-            <div class="grid grid-cols-12 items-center gap-2">
-              <!-- Takımlar -->
-              <div class="col-span-5 space-y-1.5">
-                <div class="flex items-center gap-2">
-                  <span class="w-5 h-5 rounded-full bg-slate-800 text-[10px] font-bold flex items-center justify-center text-slate-300 border border-slate-700">${m.home.short}</span>
-                  <span class="text-xs sm:text-sm font-semibold text-slate-100 truncate">${m.home.name}</span>
-                </div>
-                <div class="flex items-center gap-2">
-                  <span class="w-5 h-5 rounded-full bg-slate-800 text-[10px] font-bold flex items-center justify-center text-slate-300 border border-slate-700">${m.away.short}</span>
-                  <span class="text-xs sm:text-sm font-semibold text-slate-100 truncate">${m.away.name}</span>
-                </div>
-              </div>
-
-              <!-- Skor -->
-              <div class="col-span-2 flex flex-col items-center justify-center font-bold text-sm text-white space-y-1">
-                <span>${m.home.score}</span>
-                <span>${m.away.score}</span>
-              </div>
-
-              <!-- Takım Bazlı Gol İhtimali Barları -->
-              <div class="col-span-3 space-y-2 pr-2">
-                <div>
-                  <div class="flex justify-between text-[10px] text-slate-400 mb-0.5">
-                    <span>Ev</span>
-                    <span class="font-semibold text-slate-200">%${m.home.goalProb}</span>
-                  </div>
-                  <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
-                    <div class="h-full bg-emerald-400 rounded-full transition-all duration-500" style="width:${m.home.goalProb}%"></div>
-                  </div>
-                </div>
-                <div>
-                  <div class="flex justify-between text-[10px] text-slate-400 mb-0.5">
-                    <span>Dep</span>
-                    <span class="font-semibold text-slate-200">%${m.away.goalProb}</span>
-                  </div>
-                  <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
-                    <div class="h-full bg-indigo-400 rounded-full transition-all duration-500" style="width:${m.away.goalProb}%"></div>
-                  </div>
-                </div>
-              </div>
-
-              <!-- Genel 1 Gol İhtimali Halkası -->
-              <div class="col-span-2 flex flex-col items-end justify-center">
-                ${renderCircleGauge(m.totalGoalProb, 46, 4)}
-              </div>
-            </div>
-
-            <!-- Alt Model Özeti -->
-            <div class="mt-2.5 pt-2 border-t border-slate-800/60 flex items-center justify-between text-[11px] text-slate-400">
-              <span class="truncate">⚡ ${m.modelNote}</span>
-              <span class="shrink-0 ml-2 text-slate-300 font-medium">10 dk: %${m.window10MinProb}</span>
-            </div>
-          </div>
-        `;
-      }).join('');
+    return {
+        "fixture_id": match["fixture"]["id"],
+        "league": match.get("league", {}).get("name", ""),
+        "home": home,
+        "away": away,
+        "hg": hg,
+        "ag": ag,
+        "elapsed": elapsed,
+        "minute": minute,
+        "status_short": status_short,
+        "rem_match": rem_match,
+        "p_next_10": p_next_10,
+        "p_rest_match": p_rest_match,
+        "p_rest_half": p_rest_half,
+        "p_home_1goal": p_home_1goal,
+        "p_away_1goal": p_away_1goal,
+        "rank_score": round(rank_score, 2),
     }
 
-    // Sağ Detay Paneli Render
-    function renderDetailPanel() {
-      const panel = document.getElementById('detailPanel');
-      const m = matches.find(item => item.id === selectedMatchId) || matches[0];
-      if (!m) return;
 
-      const meta = getProbMeta(m.totalGoalProb);
-      const homeMeta = getProbMeta(m.home.goalProb);
-      const awayMeta = getProbMeta(m.away.goalProb);
+@st.cache_data(ttl=60, show_spinner=False)
+def get_top_4_goal_matches(live_ids_tuple, live_matches_snapshot):
+    results = []
+    snapshot_map = {m["fixture"]["id"]: m for m in live_matches_snapshot}
 
-      // Takımlar arası olasılık dağılım oranı
-      const sumTeamProbs = m.home.goalProb + m.away.goalProb || 1;
-      const homeShare = Math.round((m.home.goalProb / sumTeamProbs) * 100);
-      const awayShare = 100 - homeShare;
+    for fid in live_ids_tuple[:MAX_SCAN_MATCHES]:
+        m_obj = snapshot_map.get(fid)
+        if not m_obj:
+            m_list = get_fixture(fid)
+            m_obj = m_list[0] if m_list else None
+        if not m_obj:
+            continue
 
-      // Trend çubukları
-      const maxTrend = Math.max(...m.trend, 100);
-      const barsHtml = m.trend.map((val, idx) => {
-        const isLast = idx === m.trend.length - 1;
-        return `
-          <div class="flex-1 flex flex-col items-center gap-1.5 group">
-            <span class="text-[10px] font-semibold ${isLast ? 'text-emerald-400' : 'text-slate-500 opacity-0 group-hover:opacity-100'} transition">%${val}</span>
-            <div class="w-full bg-slate-800/70 rounded-t-md h-24 flex items-end overflow-hidden p-0.5">
-              <div class="w-full rounded-t transition-all duration-500 ${isLast ? 'bg-emerald-400' : 'bg-emerald-500/40 group-hover:bg-emerald-400/70'}"
-                style="height: ${(val / maxTrend) * 100}%"></div>
-            </div>
-          </div>
-        `;
-      }).join('');
+        s_list = get_fixture_stats(fid)
+        analyzed = build_match_analysis(m_obj, s_list)
+        if analyzed and analyzed["rem_match"] > 0:
+            results.append(analyzed)
 
-      panel.innerHTML = `
-        <div>
-          <!-- Üst Lig & Dakika -->
-          <div class="text-center">
-            <span class="text-[11px] font-semibold uppercase tracking-widest text-slate-400">${m.league}</span>
-          </div>
+    results.sort(key=lambda x: x["rank_score"], reverse=True)
+    return results[:4]
 
-          <!-- Skorboard -->
-          <div class="grid grid-cols-3 items-center text-center my-5">
-            <div class="flex flex-col items-center gap-2">
-              <div class="w-12 h-12 rounded-2xl bg-slate-800/90 border border-slate-700 flex items-center justify-center text-sm font-extrabold text-white shadow-inner">
-                ${m.home.short}
-              </div>
-              <span class="text-xs sm:text-sm font-bold text-slate-100 line-clamp-1">${m.home.name}</span>
-            </div>
 
-            <div class="flex flex-col items-center">
-              <div class="text-3xl sm:text-4xl font-black text-white tracking-wider">
-                ${m.home.score} : ${m.away.score}
-              </div>
-              <span class="mt-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
-                ${m.minute} Canlı
-              </span>
-            </div>
+# =====================================================
+# SOL MENÜ
+# =====================================================
 
-            <div class="flex flex-col items-center gap-2">
-              <div class="w-12 h-12 rounded-2xl bg-slate-800/90 border border-slate-700 flex items-center justify-center text-sm font-extrabold text-white shadow-inner">
-                ${m.away.short}
-              </div>
-              <span class="text-xs sm:text-sm font-bold text-slate-100 line-clamp-1">${m.away.name}</span>
-            </div>
-          </div>
+st.sidebar.markdown(
+    '<div class="brand">MATCH <span>IQ</span></div>',
+    unsafe_allow_html=True
+)
 
-          <!-- 3'lü Olasılık Göstergesi -->
-          <div class="grid grid-cols-3 items-center bg-[#0d131f] border border-slate-800/90 rounded-2xl p-4 my-4">
-            <!-- Ev Sahibi -->
-            <div class="text-center border-r border-slate-800/80 pr-2">
-              <span class="text-[11px] text-slate-400 block mb-1">Ev Gol İhtimali</span>
-              <span class="text-2xl font-extrabold text-white">%${m.home.goalProb}</span>
-              <span class="block text-[11px] font-medium ${homeMeta.textClass} mt-0.5">${homeMeta.label}</span>
-            </div>
+st.sidebar.caption("EN YÜKSEK 4 GOL İHTİMALİ")
+st.sidebar.markdown("---")
 
-            <!-- Merkez: Maçta +1 Gol İhtimali -->
-            <div class="flex flex-col items-center justify-center px-2">
-              <span class="text-[11px] font-semibold text-slate-300 mb-1.5">+1 Gol İhtimali</span>
-              ${renderCircleGauge(m.totalGoalProb, 68, 5)}
-              <span class="text-[11px] font-bold ${meta.textClass} mt-1.5">${meta.label}</span>
-            </div>
+live_matches = get_live_matches()
 
-            <!-- Deplasman -->
-            <div class="text-center border-l border-slate-800/80 pl-2">
-              <span class="text-[11px] text-slate-400 block mb-1">Dep Gol İhtimali</span>
-              <span class="text-2xl font-extrabold text-white">%${m.away.goalProb}</span>
-              <span class="block text-[11px] font-medium ${awayMeta.textClass} mt-0.5">${awayMeta.label}</span>
-            </div>
-          </div>
+if not live_matches:
+    st.title("⚽ MATCH IQ")
+    st.warning("Şu anda canlı maç bulunamadı veya API verisi alınamadı.")
+    st.stop()
 
-          <!-- Model Çıktı Bandı -->
-          <div class="rounded-xl px-3.5 py-2.5 border ${meta.bgClass} flex items-center gap-2.5 text-xs font-medium text-slate-200">
-            <svg class="w-4 h-4 shrink-0 ${meta.textClass}" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
-            <span>${m.modelNote}</span>
-          </div>
+match_map = {
+    match["fixture"]["id"]: match
+    for match in live_matches
+}
 
-          <!-- Son 10 Dakikalık Olasılık Değişimi Grafiği -->
-          <div class="mt-6">
-            <div class="flex items-center justify-between text-xs mb-2">
-              <span class="font-semibold text-slate-300">Olasılık İvmesi (Son 10 Dk)</span>
-              <span class="text-emerald-400 font-semibold">10 Dk İçinde Gol: %${m.window10MinProb}</span>
-            </div>
-            <div class="bg-[#0d131f] border border-slate-800/80 rounded-xl p-3.5">
-              <div class="flex items-end gap-1.5 h-28">
-                ${barsHtml}
-              </div>
-              <div class="flex justify-between text-[10px] text-slate-500 mt-2 pt-2 border-t border-slate-800/60">
-                <span>10 dk önce</span>
-                <span>5 dk önce</span>
-                <span class="text-slate-300 font-semibold">Şimdi</span>
-              </div>
-            </div>
-          </div>
+available_ids = tuple(match_map.keys())
+top_4_matches = get_top_4_goal_matches(available_ids, tuple(live_matches))
+
+if "selected_fixture_id" not in st.session_state:
+    if top_4_matches:
+        st.session_state.selected_fixture_id = top_4_matches[0]["fixture_id"]
+    else:
+        st.session_state.selected_fixture_id = available_ids[0]
+
+
+def match_label(match_id):
+    match = match_map[match_id]
+    home = match["teams"]["home"]["name"]
+    away = match["teams"]["away"]["name"]
+    return f"{home} - {away}"
+
+
+st.sidebar.markdown("### 🟢 CANLI MAÇLAR")
+
+st.sidebar.markdown(
+    f"""
+    <div class="sidebar-info">
+        🟢 Toplam <b>{len(live_matches)}</b> canlı maç var.<br>
+        Ekranda <b>1 gol olma ihtimali en yüksek 4 maç</b> gösterilir.
+    </div>
+    """,
+    unsafe_allow_html=True
+)
+
+selected_id = st.sidebar.selectbox(
+    "Detayını görmek istediğin maçı seç",
+    options=list(available_ids),
+    index=list(available_ids).index(st.session_state.selected_fixture_id)
+    if st.session_state.selected_fixture_id in available_ids else 0,
+    format_func=match_label,
+    key="match_selector"
+)
+
+st.session_state.selected_fixture_id = selected_id
+
+st.sidebar.markdown("---")
+st.sidebar.info("Öne çıkan en yüksek ihtimalli 4 maç otomatik sıralanır.")
+
+
+# =====================================================
+# ANA EKRAN & 60 SN CANLI PANEL
+# =====================================================
+
+@st.fragment(run_every=60)
+def top_4_dashboard(ids_tuple, snapshot_tuple, current_selected_id):
+    st.markdown(
+        '<div class="brand">MATCH <span>IQ</span></div>',
+        unsafe_allow_html=True
+    )
+    st.markdown(
+        '<div class="subtitle">TOP 4 LIVE GOAL PROBABILITY • EN YÜKSEK 1 GOL İHTİMALİ OLAN 4 MAÇ</div>',
+        unsafe_allow_html=True
+    )
+
+    top4 = get_top_4_goal_matches(ids_tuple, snapshot_tuple)
+
+    st.markdown(
+        '<div class="section-heading">🔥 EN ÇOK 1 GOL OLMA İHTİMALİ OLAN 4 CANLI MAÇ</div>',
+        unsafe_allow_html=True
+    )
+
+    if not top4:
+        st.info("Şu anda olasılık hesaplaması için yeterli canlı maç verisi bulunmuyor.")
+        return
+
+    cols = st.columns(4)
+
+    for idx, item in enumerate(top4):
+        with cols[idx]:
+            with st.container(border=True):
+                st.markdown(f'<div class="rank-badge">#{idx + 1} • {item["elapsed"] or 0}\'</div>', unsafe_allow_html=True)
+                st.markdown(f"### {item['home']} - {item['away']}")
+                st.caption(f"Skor: **{item['hg']} - {item['ag']}** • {item['league']}")
+
+                st.metric("MAÇ SONU 1 GOL", f"%{item['p_rest_match']}")
+                st.metric("ÖNÜMÜZDEKİ 10 DK", f"%{item['p_next_10']}")
+                render_bar(item["p_rest_match"], "teal" if idx % 2 == 0 else "purple")
+
+                if st.button("Detayları Aç", key=f"open_{item['fixture_id']}", use_container_width=True):
+                    st.session_state.selected_fixture_id = item["fixture_id"]
+                    st.rerun(scope="fragment")
+
+    detail = next((m for m in top4 if m["fixture_id"] == current_selected_id), top4[0])
+
+    st.markdown(
+        f'<div class="section-heading">🎯 SEÇİLİ MAÇ 1 GOL İHTİMALİ: {detail["home"]} vs {detail["away"]}</div>',
+        unsafe_allow_html=True
+    )
+
+    d1, d2, d3 = st.columns(3)
+
+    with d1:
+        with st.container(border=True):
+            st.markdown("### ⚡ ÖNÜMÜZDEKİ 10 DK")
+            st.metric("1 GOL İHTİMALİ", f"%{detail['p_next_10']}")
+            st.caption(prob_band(detail["p_next_10"]))
+            render_bar(detail["p_next_10"], "teal")
+
+    with d2:
+        with st.container(border=True):
+            st.markdown("### 🕒 MAÇ SONUNA KADAR")
+            st.metric("1 GOL İHTİMALİ", f"%{detail['p_rest_match']}")
+            st.caption(prob_band(detail["p_rest_match"]))
+            render_bar(detail["p_rest_match"], "purple")
+
+    with d3:
+        with st.container(border=True):
+            if detail["minute"] < 45:
+                st.markdown("### 🌓 İLK YARI SONUNA KADAR")
+                st.metric("1 GOL İHTİMALİ", f"%{detail['p_rest_half']}")
+                st.caption(prob_band(detail["p_rest_half"]))
+                render_bar(detail["p_rest_half"], "amber")
+            else:
+                st.markdown("### 📊 İHTİMAL SEVİYESİ")
+                st.metric("GENEL DURUM", prob_band(detail["p_rest_match"]))
+                st.caption("İkinci yarı / maç sonu penceresi")
+                render_bar(detail["p_rest_match"], "amber")
+
+    t1, t2 = st.columns(2)
+
+    with t1:
+        with st.container(border=True):
+            st.markdown("### 🏠 EV SAHİBİ 1 GOL İHTİMALİ")
+            st.subheader(detail["home"])
+            st.metric("MAÇ SONUNA KADAR", f"%{detail['p_home_1goal']}")
+            render_bar(detail["p_home_1goal"], "teal")
+
+    with t2:
+        with st.container(border=True):
+            st.markdown("### ✈️ DEPLASMAN 1 GOL İHTİMALİ")
+            st.subheader(detail["away"])
+            st.metric("MAÇ SONUNA KADAR", f"%{detail['p_away_1goal']}")
+            render_bar(detail["p_away_1goal"], "purple")
+
+    st.markdown("---")
+    st.markdown(
+        f"""
+        <div class="footer-text">
+            MATCH IQ • SON GÜNCELLEME: {datetime.now().strftime("%H:%M:%S")}
+            <br><br>
+            Otomatik yenileme: 60 saniye • Sadece 1 gol olma ihtimali yüksek ilk 4 canlı maç gösterilir.
         </div>
+        """,
+        unsafe_allow_html=True
+    )
 
-        <!-- Alt Olasılık Payı Barı -->
-        <div class="mt-6 pt-4 border-t border-slate-800/80">
-          <div class="flex justify-between text-xs font-bold mb-1.5">
-            <span class="text-emerald-400">%${homeShare}</span>
-            <span class="text-slate-400 font-medium">Beklenen Golün Takım Dağılımı</span>
-            <span class="text-indigo-400">%${awayShare}</span>
-          </div>
-          <div class="w-full h-2 rounded-full bg-slate-800 overflow-hidden flex">
-            <div class="bg-emerald-400 h-full transition-all duration-500" style="width: ${homeShare}%"></div>
-            <div class="bg-indigo-400 h-full transition-all duration-500" style="width: ${awayShare}%"></div>
-          </div>
-        </div>
-      `;
-    }
 
-    // Etkileşim Fonksiyonları
-    function selectMatch(id) {
-      selectedMatchId = id;
-      renderMatchList();
-      renderDetailPanel();
-    }
-
-    function setLeagueFilter(type) {
-      leagueFilter = type;
-      document.getElementById('btn-all').className = type === 'all'
-        ? 'px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-500 text-slate-950 transition'
-        : 'px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-white transition';
-      document.getElementById('btn-top').className = type === 'top'
-        ? 'px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-500 text-slate-950 transition'
-        : 'px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-white transition';
-      renderMatchList();
-    }
-
-    // Canlı Veri Akışı Simülasyonu (Kendi API'nizi buraya bağlayabilirsiniz)
-    function simulateLiveTick() {
-      matches = matches.map(m => {
-        const delta = Math.floor(Math.random() * 9) - 3; // -3 ile +5 arası değişim
-        const newTotal = Math.min(96, Math.max(8, m.totalGoalProb + delta));
-        const newHome = Math.min(90, Math.max(5, m.home.goalProb + (Math.floor(Math.random() * 7) - 3)));
-        const newAway = Math.min(90, Math.max(5, m.away.goalProb + (Math.floor(Math.random() * 7) - 3)));
-        const newWin10 = Math.min(88, Math.max(5, Math.round(newTotal * 0.75)));
-        const newTrend = [...m.trend.slice(1), newTotal];
-
-        return {
-          ...m,
-          totalGoalProb: newTotal,
-          window10MinProb: newWin10,
-          home: { ...m.home, goalProb: newHome },
-          away: { ...m.away, goalProb: newAway },
-          trend: newTrend
-        };
-      });
-      renderMatchList();
-      renderDetailPanel();
-    }
-
-    // Event Listeners
-    document.querySelectorAll('.tier-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        document.querySelectorAll('.tier-btn').forEach(b => {
-          b.classList.remove('active', 'bg-slate-800', 'text-white');
-          b.classList.add('text-slate-400');
-        });
-        btn.classList.add('active', 'bg-slate-800', 'text-white');
-        btn.classList.remove('text-slate-400');
-        activeTier = btn.dataset.tier;
-        renderMatchList();
-      });
-    });
-
-    document.getElementById('searchInput').addEventListener('input', (e) => {
-      searchQuery = e.target.value;
-      renderMatchList();
-    });
-
-    document.getElementById('sortSelect').addEventListener('change', renderMatchList);
-
-    // İlk Yükleme
-    renderMatchList();
-    renderDetailPanel();
-  </script>
-</body>
-</html>
+top_4_dashboard(available_ids, tuple(live_matches), st.session_state.selected_fixture_id)
