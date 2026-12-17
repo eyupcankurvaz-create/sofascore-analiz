@@ -1,10 +1,9 @@
 import json
-import math
 import random
 import time
 from datetime import datetime
+from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
-from urllib.error import URLError, HTTPError
 import streamlit as st
 import streamlit.components.v1 as components
 
@@ -31,6 +30,7 @@ REFRESH_SECONDS = 60
 DEFAULT_MATCHES = [
     {
         "id": 1, "minute": 78, "home": "ARSENAL", "away": "CHELSEA", "score": "2 - 1",
+        "goal_minutes": "19', 54' | 67'",
         "league": "EMIRATES STADIUM - PREMIER LEAGUE",
         "xg_home": 2.35, "xg_away": 0.92, "home_pressure": 84, "pressure_team": "ARSENAL",
         "shots_on_target_5": 3, "corners_5": 2, "dangerous_attacks": 18,
@@ -40,6 +40,7 @@ DEFAULT_MATCHES = [
     },
     {
         "id": 2, "minute": 82, "home": "REAL MADRID", "away": "ATLETICO MADRID", "score": "0 - 1",
+        "goal_minutes": "- | 38'",
         "league": "BERNABEU - LA LIGA",
         "xg_home": 2.15, "xg_away": 0.78, "home_pressure": 81, "pressure_team": "REAL MADRID",
         "shots_on_target_5": 4, "corners_5": 3, "dangerous_attacks": 16,
@@ -49,6 +50,7 @@ DEFAULT_MATCHES = [
     },
     {
         "id": 3, "minute": 64, "home": "BAYERN MUNICH", "away": "BORUSSIA DORTMUND", "score": "1 - 1",
+        "goal_minutes": "27' | 41'",
         "league": "ALLIANZ ARENA - BUNDESLIGA",
         "xg_home": 1.72, "xg_away": 1.15, "home_pressure": 68, "pressure_team": "BAYERN MUNICH",
         "shots_on_target_5": 2, "corners_5": 1, "dangerous_attacks": 12,
@@ -58,6 +60,7 @@ DEFAULT_MATCHES = [
     },
     {
         "id": 4, "minute": 71, "home": "INTER MILAN", "away": "JUVENTUS", "score": "1 - 2",
+        "goal_minutes": "52' | 12', 63'",
         "league": "SAN SIRO - SERIE A",
         "xg_home": 1.48, "xg_away": 1.05, "home_pressure": 59, "pressure_team": "INTER MILAN",
         "shots_on_target_5": 2, "corners_5": 1, "dangerous_attacks": 9,
@@ -67,6 +70,7 @@ DEFAULT_MATCHES = [
     },
     {
         "id": 5, "minute": 55, "home": "BARCELONA", "away": "SEVILLA", "score": "1 - 0",
+        "goal_minutes": "33' | -",
         "league": "CAMP NOU - LA LIGA",
         "xg_home": 1.55, "xg_away": 0.45, "home_pressure": 74, "pressure_team": "BARCELONA",
         "shots_on_target_5": 2, "corners_5": 2, "dangerous_attacks": 11,
@@ -76,6 +80,7 @@ DEFAULT_MATCHES = [
     },
     {
         "id": 6, "minute": 49, "home": "GALATASARAY", "away": "BESIKTAS", "score": "0 - 0",
+        "goal_minutes": "- | -",
         "league": "RAMS PARK - SUPER LIG",
         "xg_home": 1.25, "xg_away": 0.90, "home_pressure": 62, "pressure_team": "GALATASARAY",
         "shots_on_target_5": 1, "corners_5": 2, "dangerous_attacks": 8,
@@ -118,6 +123,35 @@ def calculate_metrics(m: dict) -> dict:
     }
 
 
+def format_goal_minutes(item: dict, fallback: str = "- | -") -> str:
+    if item.get("goalMinutes"):
+        return str(item["goalMinutes"])
+    if item.get("goal_minutes"):
+        return str(item["goal_minutes"])
+
+    events = item.get("events")
+    if isinstance(events, list):
+        home_mins = []
+        away_mins = []
+        for ev in events:
+            if str(ev.get("type", "")).lower() == "goal":
+                mins = str((ev.get("time") or {}).get("elapsed", "")).strip()
+                extra = str((ev.get("time") or {}).get("extra", "")).strip()
+                label = f"{mins}+{extra}'" if extra else (f"{mins}'" if mins else "")
+                side = str((ev.get("team") or {}).get("side") or ev.get("side") or "").lower()
+                if label:
+                    if side == "away":
+                        away_mins.append(label)
+                    else:
+                        home_mins.append(label)
+        if home_mins or away_mins:
+            h_txt = ", ".join(home_mins) if home_mins else "-"
+            a_txt = ", ".join(away_mins) if away_mins else "-"
+            return f"{h_txt} | {a_txt}"
+
+    return fallback
+
+
 def normalize_api_matches(raw_data, prev_matches: list) -> list:
     if isinstance(raw_data, list):
         items = raw_data
@@ -158,6 +192,7 @@ def normalize_api_matches(raw_data, prev_matches: list) -> list:
             "home": home_name,
             "away": away_name,
             "score": item.get("score") or f"{home_goals} - {away_goals}",
+            "goal_minutes": format_goal_minutes(item, prev["goal_minutes"] if prev else "- | -"),
             "league": league_name,
             "xg_home": xg_home,
             "xg_away": xg_away,
@@ -283,8 +318,8 @@ with col_actions:
 if st.session_state.alerts:
     for alert_match, prob_val, diff_val in st.session_state.alerts:
         st.success(
-            f"📈 GOL İHTİMALİ YÜKSELDİ (+%{diff_val}) • {alert_match['home']} {alert_match['score']} {alert_match['away']} "
-            f"({alert_match['minute']}') — Yeni İhtimal: %{prob_val} ({alert_match['pressure_team']} baskısı arttı)"
+            f"📈 GOL İHTİMALİ YÜKSELDİ (+%{diff_val}) • {alert_match['home']} {alert_match['score']} "
+            f"[{alert_match['goal_minutes']}] {alert_match['away']} ({alert_match['minute']}') — Yeni İhtimal: %{prob_val}"
         )
     if st.session_state.sound_on:
         components.html(
@@ -348,6 +383,7 @@ else:
             with c1:
                 st.markdown(f"**#{idx} • {m['minute']}' CANLI{rising_tag}**")
                 st.markdown(f"**{m['home']}**  `{m['score']}`  **{m['away']}**")
+                st.caption(f"Gol Dakikaları: {m['goal_minutes']}")
                 st.caption(m["league"])
 
             with c2:
