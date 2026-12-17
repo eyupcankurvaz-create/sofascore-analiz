@@ -112,14 +112,12 @@ def api_request(endpoint, params=None):
 # API ÖNBELLEK
 # =====================================================
 
-# Canlı maç listesi: 180 saniye
-@st.cache_data(ttl=180, show_spinner=False)
+@st.cache_data(ttl=120, show_spinner=False)
 def get_live_matches():
     return api_request("/fixtures", {"live": "all"})
 
 
-# Maç istatistikleri: 60 saniye
-@st.cache_data(ttl=60, show_spinner=False)
+@st.cache_data(ttl=180, show_spinner=False)
 def get_fixture_stats(fixture_id):
     return api_request(
         "/fixtures/statistics",
@@ -238,6 +236,105 @@ def get_remaining_period(minute, status_short):
     return max(0, 90 - minute), "İKİNCİ YARI"
 
 
+def calculate_half_probabilities(
+    minute,
+    status_short,
+    base_rate,
+    score_factor
+):
+    """
+    İlk yarı ve ikinci yarı ihtimallerini ayrı hesaplar.
+
+    İlk yarı devam ediyorsa:
+    - İlk yarı: kalan süre
+    - İkinci yarı: tahmini 45 dakika
+
+    Devre arasındaysa:
+    - İlk yarı: tamamlandı
+    - İkinci yarı: tahmini 45 dakika
+
+    İkinci yarı devam ediyorsa:
+    - İlk yarı: tamamlandı
+    - İkinci yarı: kalan süre
+    """
+
+    # İlk yarı devam ediyor
+    if status_short == "1H" or (
+        status_short == "LIVE" and minute <= 45
+    ):
+        first_remaining = max(0, 45 - minute)
+        second_remaining = 45
+
+        first_probability = poisson_at_least_one(
+            (first_remaining / 90)
+            * base_rate
+            * score_factor
+        )
+
+        second_probability = poisson_at_least_one(
+            (second_remaining / 90)
+            * base_rate
+            * score_factor
+        )
+
+        return {
+            "first_probability": first_probability,
+            "first_remaining": first_remaining,
+            "first_label": "KALAN İLK YARI",
+            "second_probability": second_probability,
+            "second_remaining": 45,
+            "second_label": "TAHMİNİ 45 DK."
+        }
+
+    # Devre arası
+    if status_short == "HT":
+        second_probability = poisson_at_least_one(
+            (45 / 90)
+            * base_rate
+            * score_factor
+        )
+
+        return {
+            "first_probability": None,
+            "first_remaining": 0,
+            "first_label": "TAMAMLANDI",
+            "second_probability": second_probability,
+            "second_remaining": 45,
+            "second_label": "TAHMİNİ 45 DK."
+        }
+
+    # İkinci yarı devam ediyor
+    if status_short == "2H" or (
+        status_short == "LIVE" and minute > 45
+    ):
+        second_remaining = max(0, 90 - minute)
+
+        second_probability = poisson_at_least_one(
+            (second_remaining / 90)
+            * base_rate
+            * score_factor
+        )
+
+        return {
+            "first_probability": None,
+            "first_remaining": 0,
+            "first_label": "TAMAMLANDI",
+            "second_probability": second_probability,
+            "second_remaining": second_remaining,
+            "second_label": "KALAN SÜRE"
+        }
+
+    # Normal süre tamamlandı veya uzatmalar
+    return {
+        "first_probability": None,
+        "first_remaining": 0,
+        "first_label": "TAMAMLANDI",
+        "second_probability": None,
+        "second_remaining": 0,
+        "second_label": "TAMAMLANDI"
+    }
+
+
 def calculate_over_probabilities(total_goals, minute, intensity):
     remaining, period = get_remaining_period(
         minute,
@@ -302,11 +399,18 @@ def analyze_live_match(match, stats_response):
 
     minute = int(minute)
 
-    if minute < 10 or minute >= 90:
-        if status_short != "HT":
-            return None
+    # Analiz edilecek maçlar
+    if minute < 10:
+        return None
 
     if status_short not in ("1H", "2H", "ET", "LIVE", "HT"):
+        return None
+
+    # Normal süre bitmiş maçları ele
+    if minute >= 90 and status_short not in ("HT", "ET"):
+        return None
+
+    if status_short == "ET":
         return None
 
     teams = match.get("teams", {})
@@ -364,11 +468,13 @@ def analyze_live_match(match, stats_response):
         + get_stat(away_stats, "Big Chances")
     )
 
+    # Aktif devrenin kalan süresi
     remaining, period_label = get_remaining_period(
         minute,
         status_short
     )
 
+    # Dakikaya göre normalize edilmiş istatistikler
     scale = 90 / max(minute, 10)
 
     shots90 = shots * scale
@@ -377,6 +483,7 @@ def analyze_live_match(match, stats_response):
     corners90 = corners * scale
     big90 = big_chances * scale
 
+    # Hücum üretkenliği
     base_rate = (
         0.18
         + target90 * 0.105
@@ -391,6 +498,7 @@ def analyze_live_match(match, stats_response):
     if home_goals != away_goals and minute >= 55:
         score_factor = 1.06
 
+    # Aktif devrenin gol ihtimali
     expected_remaining = (
         (remaining / 90)
         * base_rate
@@ -401,6 +509,15 @@ def analyze_live_match(match, stats_response):
         expected_remaining
     )
 
+    # İLK YARI VE İKİNCİ YARI AYRI HESAPLAMA
+    half_data = calculate_half_probabilities(
+        minute,
+        status_short,
+        base_rate,
+        score_factor
+    )
+
+    # Hareketlilik puanı
     activity = (
         target * 5.0
         + inside * 2.0
@@ -453,7 +570,18 @@ def analyze_live_match(match, stats_response):
         "corners": int(corners),
         "big_chances": int(big_chances),
         "dangerous_team": dangerous_team,
+
+        # Aktif devrenin olasılığı
         "probability": probability,
+
+        # Ayrı yarı olasılıkları
+        "first_probability": half_data["first_probability"],
+        "first_remaining": half_data["first_remaining"],
+        "first_label": half_data["first_label"],
+        "second_probability": half_data["second_probability"],
+        "second_remaining": half_data["second_remaining"],
+        "second_label": half_data["second_label"],
+
         "goal_score": goal_score,
         "intensity": intensity,
         "over25": over25,
@@ -480,7 +608,7 @@ def show_match_card(item, rank):
             unsafe_allow_html=True
         )
 
-        score_col, prob_col = st.columns(2)
+        score_col, active_col = st.columns(2)
 
         with score_col:
             st.markdown(
@@ -489,7 +617,7 @@ def show_match_card(item, rank):
             )
             st.caption("Güncel skor")
 
-        with prob_col:
+        with active_col:
             st.metric(
                 f"KALAN {item['period_label']} GOL İHTİMALİ",
                 f"%{item['probability']}"
@@ -498,9 +626,50 @@ def show_match_card(item, rank):
                 f"Gol puanı: {item['goal_score']}/100"
             )
 
+        st.divider()
+
+        st.markdown("**⚽ DEVRELERE GÖRE GOL BEKLENTİSİ**")
+
+        first_col, second_col = st.columns(2)
+
+        with first_col:
+            if item["first_probability"] is None:
+                st.metric(
+                    "İLK YARI",
+                    "TAMAMLANDI"
+                )
+                st.caption("İlk yarı sona erdi.")
+            else:
+                st.metric(
+                    "İLK YARI GOL İHTİMALİ",
+                    f"%{item['first_probability']}"
+                )
+                st.caption(
+                    f"Kalan süre: {item['first_remaining']} dakika"
+                )
+
+        with second_col:
+            if item["second_probability"] is None:
+                st.metric(
+                    "İKİNCİ YARI",
+                    "TAMAMLANDI"
+                )
+                st.caption("Normal ikinci yarı sona erdi.")
+            else:
+                st.metric(
+                    "İKİNCİ YARI GOL İHTİMALİ",
+                    f"%{item['second_probability']}"
+                )
+                st.caption(
+                    f"{item['second_label']} • "
+                    f"{item['second_remaining']} dakika"
+                )
+
+        st.divider()
+
         st.caption(
-            f"Değerlendirilen kalan süre: yaklaşık "
-            f"{item['remaining_minutes']} dakika"
+            f"Değerlendirilen aktif devre süresi: "
+            f"yaklaşık {item['remaining_minutes']} dakika"
         )
 
         if item["probability"] >= 65:
@@ -549,16 +718,17 @@ st.markdown(
 )
 
 st.caption(
-    "Canlı maçlar taranır ve kalan devrede gol olma ihtimali "
-    "en yüksek 4 maç otomatik sıralanır."
+    "Canlı maçlar taranır ve aktif devrede gol olma ihtimali "
+    "en yüksek 4 maç otomatik sıralanır. İlk ve ikinci yarı "
+    "olasılıkları ayrıca gösterilir."
 )
 
 
 # =====================================================
-# OTOMATİK GOL RADARI - 60 SANİYE
+# OTOMATİK GOL RADARI
 # =====================================================
 
-@st.fragment(run_every=60)
+@st.fragment(run_every=120)
 def goal_radar():
 
     current_live = get_live_matches()
@@ -596,6 +766,7 @@ def goal_radar():
         )
         return
 
+    # Aktif devrenin gol ihtimaline göre sıralama
     analyzed.sort(
         key=lambda x: (
             x["probability"],
@@ -649,7 +820,7 @@ def goal_radar():
 
     st.caption(
         f"Son tarama: {datetime.now().strftime('%H:%M:%S')} "
-        " • Gol radarı: 60 saniye"
+        " • Ekran yenileme: 120 saniye"
     )
 
 
@@ -661,6 +832,7 @@ st.markdown(
 )
 
 st.caption(
-    "Yüzdeler kalan devrede en az bir gol olmasına yönelik "
-    "istatistiksel tahminlerdir. Gerçek xG veya garanti değildir."
+    "Yüzdeler maç istatistiklerinden üretilen tahminlerdir. "
+    "Gerçek xG veya garanti değildir. İkinci yarı tahmini, "
+    "ilk yarı devam ederken mevcut veriler üzerinden hesaplanır."
 )
