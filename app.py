@@ -13,37 +13,72 @@ st.set_page_config(
     layout="wide",
 )
 
-# Kompakt tek-sayfa yerleşim için CSS (mevcut yapıyı ve metinleri korur)
+# Tam ekran koyu arka plan ve kompakt tek-sayfa yerleşim
 st.markdown(
     """
     <style>
+      html, body, .stApp, [data-testid="stAppViewContainer"], [data-testid="stHeader"] {
+        background-color: #0b1120 !important;
+        color: #e2e8f0 !important;
+        min-height: 100vh !important;
+      }
+      [data-testid="stHeader"] {
+        background-color: transparent !important;
+      }
       .block-container {
-        padding-top: 1rem !important;
-        padding-bottom: 1rem !important;
+        padding-top: 2.4rem !important;
+        padding-bottom: 0.75rem !important;
         max-width: 100% !important;
+        min-height: 100vh !important;
+        background-color: #0b1120 !important;
       }
       div[data-testid="stVerticalBlock"] > div {
         gap: 0.35rem !important;
       }
       div[data-testid="stVerticalBlockBorderWrapper"] {
-        padding: 0.45rem 0.7rem !important;
-        margin-bottom: 0.25rem !important;
+        background-color: #131c2e !important;
+        border: 1px solid #1e293b !important;
+        border-radius: 10px !important;
+        padding: 0.5rem 0.75rem !important;
+        margin-bottom: 0.2rem !important;
       }
       div[data-testid="stMetric"] {
         padding: 0 !important;
       }
+      div[data-testid="stMetricLabel"] {
+        color: #94a3b8 !important;
+      }
       div[data-testid="stMetricValue"] {
+        color: #ffffff !important;
         font-size: 1.45rem !important;
         line-height: 1.15 !important;
       }
-      p, .stCaption {
+      p, span, label, .stMarkdown {
+        color: #e2e8f0 !important;
         margin-bottom: 0.1rem !important;
         line-height: 1.25 !important;
+      }
+      .stCaption, [data-testid="stCaptionContainer"] {
+        color: #94a3b8 !important;
+        margin-bottom: 0.1rem !important;
+        line-height: 1.25 !important;
+      }
+      .stButton > button {
+        background-color: #131c2e !important;
+        color: #e2e8f0 !important;
+        border: 1px solid #334155 !important;
+      }
+      .stButton > button:hover {
+        border-color: #10b981 !important;
+        color: #10b981 !important;
       }
       .stAlert {
         padding-top: 0.35rem !important;
         padding-bottom: 0.35rem !important;
         margin-bottom: 0.25rem !important;
+      }
+      iframe {
+        display: block !important;
       }
     </style>
     """,
