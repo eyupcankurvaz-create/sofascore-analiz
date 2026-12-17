@@ -1,50 +1,18 @@
-import streamlit as st
-import requests
-import html
-import textwrap
-from datetime import datetime
-from concurrent.futures import ThreadPoolExecutor, as_completed
-from streamlit_autorefresh import st_autorefresh
+# CANLI SKOR
+col1, col2, col3 = st.columns([2, 1, 2])
 
-# =====================================================
-# GOL RADAR AYARLARI
-# =====================================================
+with col1:
+    st.metric("EV SAHİBİ", home)
 
-st.set_page_config(
-    page_title="GOL RADAR",
-    page_icon="⚽",
-    layout="wide",
-    initial_sidebar_state="collapsed"
-)
+with col2:
+    st.metric("SKOR", f"{home_goals} - {away_goals}")
 
-API_URL = "https://v3.football.api-sports.io"
-REFRESH_SECONDS = 60
-MAX_WORKERS = 4
+    elapsed = fixture.get("fixture", {}).get("status", {}).get("elapsed")
 
-st_autorefresh(
-    interval=REFRESH_SECONDS * 1000,
-    key="gol_radar_refresh"
-)
+    if elapsed is not None:
+        st.markdown(f"**⏱️ {elapsed}. dakika**")
+    else:
+        st.caption("Dakika bilgisi alınamadı")
 
-API_KEY = st.secrets.get("API_FOOTBALL_KEY", "")
-
-# =====================================================
-# TASARIM
-# =====================================================
-
-st.markdown("""
-<style>
-.stApp {
-    background: #080d18;
-    color: #f1f5fb;
-}
-.block-container {
-    max-width: 1600px;
-    padding-top: 1rem;
-    padding-bottom: 2rem;
-}
-header, footer {
-    visibility: hidden;
-}
-h1 {
-    font-size: 30px !important;
+with col3:
+    st.metric("DEPLASMAN", away)
