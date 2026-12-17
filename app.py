@@ -1,19 +1,17 @@
 
 import streamlit as st
 import requests
-import time
 import math
 from datetime import datetime
 
 # =====================================================
-# MATCH IQ
+# MATCH IQ - GOAL RADAR
 # =====================================================
 
 st.set_page_config(
     page_title="MATCH IQ",
     page_icon="⚽",
-    layout="wide",
-    initial_sidebar_state="expanded"
+    layout="wide"
 )
 
 st.markdown("""
@@ -27,18 +25,12 @@ st.markdown("""
 }
 .block-container {
     max-width: 1800px;
-    padding: 1.3rem 2rem 2rem;
-}
-section[data-testid="stSidebar"] {
-    background: linear-gradient(180deg,#14243c,#171a32);
-}
-h1,h2,h3,p,label {
-    color: #f4f7ff !important;
+    padding: 1.2rem 2rem 2rem;
 }
 .brand {
-    font-size: 35px;
-    font-weight: 950;
-    letter-spacing: 2px;
+    font-size:35px;
+    font-weight:950;
+    letter-spacing:2px;
 }
 .brand span {color:#39d6c4;}
 .subtitle {
@@ -47,9 +39,9 @@ h1,h2,h3,p,label {
     letter-spacing:2px;
 }
 .section-heading {
-    font-size:20px;
-    font-weight:850;
-    margin:20px 0 10px;
+    font-size:21px;
+    font-weight:900;
+    margin:22px 0 8px;
     color:#e7efff;
 }
 div[data-testid="stVerticalBlockBorderWrapper"] {
@@ -58,7 +50,9 @@ div[data-testid="stVerticalBlockBorderWrapper"] {
     border-radius:16px;
     box-shadow:0 8px 25px #0003;
 }
-div[data-testid="stMetric"] {padding:5px 3px;}
+div[data-testid="stMetric"] {
+    padding:3px;
+}
 div[data-testid="stMetricLabel"] {
     color:#a9bfdc !important;
     font-weight:800;
@@ -67,36 +61,18 @@ div[data-testid="stMetricValue"] {
     color:white !important;
     font-weight:900;
 }
-div[data-testid="stSelectbox"] > div > div {
-    background:#233b5c;
-    border-color:#47688f;
-    color:white;
-}
-div[data-testid="stButton"] button {
-    border-radius:10px;
-    background:#1d456c;
-    color:white;
-    border:1px solid #4d83b6;
-}
-.sidebar-info {
-    background:#203956;
-    border:1px solid #42658b;
-    border-radius:12px;
-    padding:12px;
-    color:#dceaff;
-    font-size:13px;
-}
 .footer-text {
     color:#8da6c5;
     text-align:center;
     font-size:11px;
-    padding:16px 4px;
+    padding:18px 4px;
 }
 </style>
 """, unsafe_allow_html=True)
 
+
 # =====================================================
-# API BAĞLANTISI
+# API
 # =====================================================
 
 try:
@@ -133,17 +109,12 @@ def api_request(endpoint, params=None):
 
 
 # =====================================================
-# ÖNBELLEK - API KOTASINI KORUMA
+# API ÖNBELLEK
 # =====================================================
 
 @st.cache_data(ttl=120, show_spinner=False)
 def get_live_matches():
     return api_request("/fixtures", {"live": "all"})
-
-
-@st.cache_data(ttl=60, show_spinner=False)
-def get_fixture(fixture_id):
-    return api_request("/fixtures", {"id": fixture_id})
 
 
 @st.cache_data(ttl=180, show_spinner=False)
@@ -155,7 +126,7 @@ def get_fixture_stats(fixture_id):
 
 
 # =====================================================
-# YARDIMCI FONKSİYONLAR
+# İSTATİSTİK FONKSİYONLARI
 # =====================================================
 
 def number(value):
@@ -215,25 +186,9 @@ def calculate_team(stats):
     return pressure, threat
 
 
-def comparison(a, b, home, away, neutral_text):
-    total = a + b
-
-    if total <= 0:
-        return "Yeterli veri yok"
-
-    if abs(a - b) / total < 0.10:
-        return neutral_text
-
-    return f"{home if a > b else away} önde"
-
-
-def goal_level(value):
-    if value < 15:
-        return "DÜŞÜK"
-    if value < 30:
-        return "ORTA"
-    return "YÜKSEK"
-
+# =====================================================
+# GOL OLASILIK HESAPLAMA
+# =====================================================
 
 def poisson_at_least_one(expected_goals):
     if expected_goals <= 0:
@@ -312,7 +267,7 @@ def market_text(total_goals, line, probability):
 
 
 # =====================================================
-# CANLI MAÇ GOL ANALİZİ
+# MAÇ ANALİZİ
 # =====================================================
 
 def analyze_live_match(match, stats_response):
@@ -323,11 +278,16 @@ def analyze_live_match(match, stats_response):
     minute = status.get("elapsed")
     status_short = status.get("short", "")
 
-    # Sadece devam eden maçları analiz et.
-    if minute is None or minute < 10 or minute >= 90:
+    if minute is None:
         return None
 
-    if status_short not in ("1H", "2H", "ET", "LIVE"):
+    minute = int(minute)
+
+    # Devam eden maçlar
+    if minute < 10 or minute >= 90:
+        return None
+
+    if status_short not in ("1H", "2H", "ET", "LIVE", "HT"):
         return None
 
     teams = match.get("teams", {})
@@ -385,7 +345,7 @@ def analyze_live_match(match, stats_response):
         + get_stat(away_stats, "Big Chances")
     )
 
-    # Dakikaya göre normalize edilmiş istatistikler.
+    # Dakikaya göre normalize et
     scale = 90 / max(minute, 10)
 
     shots90 = shots * scale
@@ -394,7 +354,7 @@ def analyze_live_match(match, stats_response):
     corners90 = corners * scale
     big90 = big_chances * scale
 
-    # Hücum üretkenliği.
+    # Hücum üretkenliği
     base_rate = (
         0.18
         + target90 * 0.105
@@ -404,8 +364,6 @@ def analyze_live_match(match, stats_response):
         + big90 * 0.12
     )
 
-    # Skor eşitse veya geride olan takımın baskısı
-    # ayrıca değerlendirilir.
     score_factor = 1.0
 
     if home_goals != away_goals and minute >= 55:
@@ -423,7 +381,7 @@ def analyze_live_match(match, stats_response):
         expected_remaining
     )
 
-    # Maç hareketliliği puanı.
+    # Hareketlilik puanı
     activity = (
         target * 5.0
         + inside * 2.0
@@ -466,11 +424,10 @@ def analyze_live_match(match, stats_response):
         "home": home,
         "away": away,
         "minute": minute,
-        "status": status_short,
+        "score": f"{home_goals} - {away_goals}",
         "home_goals": home_goals,
         "away_goals": away_goals,
         "total_goals": total_goals,
-        "score": f"{home_goals} - {away_goals}",
         "shots": int(shots),
         "target": int(target),
         "inside": int(inside),
@@ -481,55 +438,73 @@ def analyze_live_match(match, stats_response):
         "goal_score": goal_score,
         "intensity": intensity,
         "over25": over25,
-        "over35": over35,
-        "home_pressure": home_pressure,
-        "away_pressure": away_pressure,
-        "home_threat": home_threat,
-        "away_threat": away_threat
+        "over35": over35
     }
 
 
 # =====================================================
-# ÜST MARKETLERİ
+# MAÇ KARTI
 # =====================================================
 
-def show_over_markets(total_goals, over25, over35):
+def show_match_card(item, rank):
 
-    c1, c2 = st.columns(2)
+    with st.container(border=True):
 
-    with c1:
-        with st.container(border=True):
-            st.markdown("**🟢 2.5 ÜST**")
+        st.markdown(
+            f"**#{rank}  {item['home']} – {item['away']}**"
+        )
 
-            if over25 is None:
-                st.success("HEDEF ZATEN GERÇEKLEŞTİ")
-            else:
-                st.metric(
-                    "Kalan gol ihtimali",
-                    f"%{over25}"
-                )
-                st.caption(
-                    market_text(total_goals, 2.5, over25)
-                )
+        st.markdown(
+            f"<span style='color:#9db8d8'>{item['minute']}' • CANLI</span>",
+            unsafe_allow_html=True
+        )
 
-    with c2:
-        with st.container(border=True):
-            st.markdown("**🟣 3.5 ÜST**")
+        score_col, prob_col = st.columns(2)
 
-            if over35 is None:
-                st.success("HEDEF ZATEN GERÇEKLEŞTİ")
-            else:
-                st.metric(
-                    "Kalan gol ihtimali",
-                    f"%{over35}"
-                )
-                st.caption(
-                    market_text(total_goals, 3.5, over35)
-                )
+        with score_col:
+            st.markdown(
+                f"<h2 style='margin:0'>{item['score']}</h2>",
+                unsafe_allow_html=True
+            )
+            st.caption("Güncel skor")
+
+        with prob_col:
+            st.metric(
+                "SONRAKİ GOL İHTİMALİ",
+                f"%{item['probability']}"
+            )
+            st.caption(
+                f"Gol puanı: {item['goal_score']}/100"
+            )
+
+        if item["probability"] >= 65:
+            st.success(
+                f"Yüksek gol sinyali • {item['dangerous_team']}"
+            )
+        elif item["probability"] >= 40:
+            st.warning(
+                f"Orta gol sinyali • {item['dangerous_team']}"
+            )
+        else:
+            st.info(
+                f"Düşük gol sinyali • {item['dangerous_team']}"
+            )
+
+        s1, s2, s3, s4 = st.columns(4)
+
+        s1.metric("Şut", item["shots"])
+        s2.metric("İsabetli", item["target"])
+        s3.metric("Korner", item["corners"])
+        s4.metric("Ceza sahası", item["inside"])
+
+        st.caption(
+            f"2.5 ÜST: {market_text(item['total_goals'], 2.5, item['over25'])} | "
+            f"3.5 ÜST: {market_text(item['total_goals'], 3.5, item['over35'])}"
+        )
 
 
 # =====================================================
-# ÜST BAŞLIK
+# ANA EKRAN
 # =====================================================
 
 st.markdown(
@@ -542,98 +517,19 @@ st.markdown(
     unsafe_allow_html=True
 )
 
-live_matches = get_live_matches()
-
-if not live_matches:
-    st.warning("Şu anda canlı maç bulunamadı.")
-    st.stop()
-
-
-match_map = {
-    m.get("fixture", {}).get("id"): m
-    for m in live_matches
-    if m.get("fixture", {}).get("id") is not None
-}
-
-available_ids = list(match_map.keys())
-
-if not available_ids:
-    st.warning("Canlı maç listesi boş.")
-    st.stop()
-
-
-# =====================================================
-# SIDEBAR
-# =====================================================
-
-if "selected_fixture_id" not in st.session_state:
-    st.session_state.selected_fixture_id = available_ids[0]
-
-if st.session_state.selected_fixture_id not in match_map:
-    st.session_state.selected_fixture_id = available_ids[0]
-
-
-def match_label(fixture_id):
-    m = match_map[fixture_id]
-
-    home = m.get("teams", {}).get("home", {}).get("name", "?")
-    away = m.get("teams", {}).get("away", {}).get("name", "?")
-
-    score = m.get("goals", {})
-    minute = m.get("fixture", {}).get("status", {}).get("elapsed")
-
-    return (
-        f"{home} {score.get('home', 0)}-"
-        f"{score.get('away', 0)} {away} • {minute or '-'}'"
-    )
-
-
-st.sidebar.markdown(
-    '<div class="brand">MATCH <span>IQ</span></div>',
-    unsafe_allow_html=True
-)
-
-st.sidebar.caption("LIVE FOOTBALL INTELLIGENCE")
-st.sidebar.markdown("---")
-st.sidebar.markdown("### 🟢 CANLI MAÇLAR")
-
-st.sidebar.markdown(
-    f'<div class="sidebar-info">API üzerinden alınan canlı maç: <b>{len(live_matches)}</b></div>',
-    unsafe_allow_html=True
-)
-
-selected_id = st.sidebar.selectbox(
-    "Detaylı analiz için maç seç",
-    options=available_ids,
-    index=available_ids.index(
-        st.session_state.selected_fixture_id
-    ),
-    format_func=match_label,
-    key="match_selector"
-)
-
-st.session_state.selected_fixture_id = selected_id
-
-st.sidebar.markdown("---")
-st.sidebar.caption(
-    "Gol radarı 120 saniyede bir canlı maçları tarar."
-)
-
-
-# =====================================================
-# EN YÜKSEK GOL İHTİMALLİ 4 MAÇ
-# =====================================================
-
 st.markdown(
     '<div class="section-heading">🔥 EN YÜKSEK GOL İHTİMALLİ 4 CANLI MAÇ</div>',
     unsafe_allow_html=True
 )
 
 st.caption(
-    "Bütün uygun canlı maçlar analiz edilir. "
-    "Gol ihtimali en yüksek 4 maç otomatik sıralanır."
+    "Canlı maçlar taranır ve gol ihtimali en yüksek olan 4 maç otomatik sıralanır."
 )
 
+
+# =====================================================
+# OTOMATİK GOL RADARI
+# =====================================================
 
 @st.fragment(run_every=120)
 def goal_radar():
@@ -641,13 +537,11 @@ def goal_radar():
     current_live = get_live_matches()
 
     if not current_live:
-        st.info("Canlı maç bulunamadı.")
+        st.warning("Şu anda canlı maç bulunamadı.")
         return
 
     analyzed = []
 
-    # İlk 10 maçla sınırlı değil.
-    # API'den gelen tüm canlı maçlar kontrol edilir.
     for match in current_live:
 
         fixture_id = match.get("fixture", {}).get("id")
@@ -667,12 +561,15 @@ def goal_radar():
 
     if not analyzed:
         st.info(
-            "Henüz yeterli istatistik verisi olan "
-            "canlı maç bulunamadı. Bir sonraki taramada tekrar denenecek."
+            "Yeterli istatistik verisi olan canlı maç bulunamadı. "
+            "Bir sonraki taramada tekrar denenecek."
+        )
+        st.caption(
+            f"Son tarama: {datetime.now().strftime('%H:%M:%S')}"
         )
         return
 
-    # En yüksek gol olasılığı ilk sıraya gelir.
+    # En yüksek ihtimal ilk sırada
     analyzed.sort(
         key=lambda x: (
             x["probability"],
@@ -703,7 +600,7 @@ def goal_radar():
     with c:
         with st.container(border=True):
             st.metric(
-                "EN İYİ MAÇ",
+                "GÖSTERİLEN",
                 len(top_four)
             )
 
@@ -718,324 +615,26 @@ def goal_radar():
             if idx >= len(top_four):
                 continue
 
-            item = top_four[idx]
-
             with col:
-                with st.container(border=True):
-
-                    st.markdown(
-                        f"**#{idx + 1}  {item['home']} – {item['away']}**"
-                    )
-
-                    st.markdown(
-                        f"<span style='color:#9db8d8'>{item['minute']}' • CANLI</span>",
-                        unsafe_allow_html=True
-                    )
-
-                    score_col, prob_col = st.columns(2)
-
-                    with score_col:
-                        st.markdown(
-                            f"## {item['score']}"
-                        )
-                        st.caption("Güncel skor")
-
-                    with prob_col:
-                        st.metric(
-                            "SONRAKİ GOL İHTİMALİ",
-                            f"%{item['probability']}"
-                        )
-
-                        st.caption(
-                            f"Gol puanı: {item['goal_score']}/100"
-                        )
-
-                    if item["probability"] >= 65:
-                        st.success(
-                            f"Yüksek gol sinyali • {item['dangerous_team']}"
-                        )
-
-                    elif item["probability"] >= 40:
-                        st.warning(
-                            f"Orta gol sinyali • {item['dangerous_team']}"
-                        )
-
-                    else:
-                        st.info(
-                            f"Düşük gol sinyali • {item['dangerous_team']}"
-                        )
-
-                    s1, s2, s3, s4 = st.columns(4)
-
-                    s1.metric("Şut", item["shots"])
-                    s2.metric("İsabetli", item["target"])
-                    s3.metric("Korner", item["corners"])
-                    s4.metric("Ceza sahası", item["inside"])
-
-                    st.caption(
-                        f"2.5 ÜST: {market_text(item['total_goals'], 2.5, item['over25'])} | "
-                        f"3.5 ÜST: {market_text(item['total_goals'], 3.5, item['over35'])}"
-                    )
-
-                    if st.button(
-                        "Bu maçı detaylı analiz et",
-                        key=f"select_{item['fixture_id']}",
-                        use_container_width=True
-                    ):
-                        st.session_state.selected_fixture_id = (
-                            item["fixture_id"]
-                        )
-                        st.rerun()
+                show_match_card(
+                    top_four[idx],
+                    idx + 1
+                )
 
     st.caption(
         f"Son tarama: {datetime.now().strftime('%H:%M:%S')} "
-        "• Yenileme: 120 saniye"
+        " • Yenileme: 120 saniye"
     )
 
 
 goal_radar()
 
-
-# =====================================================
-# SEÇİLEN MAÇIN DETAYLI ANALİZİ
-# =====================================================
-
-st.markdown("---")
-
 st.markdown(
-    '<div class="section-heading">🎯 SEÇİLEN MAÇIN DETAYLI ANALİZİ</div>',
+    "<div class='footer-text'>MATCH IQ • CANLI MAÇ GOL RADARI</div>",
     unsafe_allow_html=True
 )
 
-
-@st.fragment(run_every=1)
-def match_dashboard(fixture_id):
-
-    fixture_data = get_fixture(fixture_id)
-
-    if not fixture_data:
-        st.warning("Seçilen maçın bilgisi alınamadı.")
-        return
-
-    match = fixture_data[0]
-
-    fixture = match.get("fixture", {})
-    teams = match.get("teams", {})
-    goals = match.get("goals", {})
-    status = fixture.get("status", {})
-
-    home = teams.get("home", {}).get("name", "Ev Sahibi")
-    away = teams.get("away", {}).get("name", "Deplasman")
-
-    hg = int(goals.get("home") or 0)
-    ag = int(goals.get("away") or 0)
-
-    total_goals = hg + ag
-
-    elapsed = status.get("elapsed")
-    minute = int(elapsed or 0)
-    status_short = status.get("short", "")
-
-    # Yerel sayaç. Her saniye API çağrısı yapmaz.
-    timer_key = f"timer_{fixture_id}"
-
-    if timer_key not in st.session_state:
-        st.session_state[timer_key] = {
-            "minute": minute,
-            "started": time.time(),
-            "status": status_short
-        }
-
-    timer = st.session_state[timer_key]
-
-    if (
-        timer["minute"] != minute
-        or timer["status"] != status_short
-    ):
-        timer["minute"] = minute
-        timer["started"] = time.time()
-        timer["status"] = status_short
-
-    if (
-        elapsed is not None
-        and status_short in ("1H", "2H", "ET", "LIVE")
-    ):
-        passed = max(
-            0,
-            int(time.time() - timer["started"])
-        )
-
-        clock = (
-            f"{minute + passed // 60:02d}:"
-            f"{passed % 60:02d}"
-        )
-
-    elif elapsed is not None:
-        clock = f"{minute:02d}:00"
-
-    else:
-        clock = "—"
-
-    stats_response = get_fixture_stats(fixture_id)
-
-    a, b, c = st.columns(3)
-
-    with a:
-        with st.container(border=True):
-            st.markdown("**EV SAHİBİ**")
-            st.subheader(home)
-
-    with b:
-        with st.container(border=True):
-            st.markdown("**SKOR**")
-
-            st.markdown(
-                f"<h1 style='text-align:center'>{hg} - {ag}</h1>",
-                unsafe_allow_html=True
-            )
-
-            st.markdown(
-                f"<h3 style='text-align:center;color:#39d6c4'>⏱ {clock}</h3>",
-                unsafe_allow_html=True
-            )
-
-    with c:
-        with st.container(border=True):
-            st.markdown("**DEPLASMAN**")
-            st.subheader(away)
-
-    home_stats = get_team_stats(
-        stats_response,
-        teams.get("home", {}).get("id")
-    )
-
-    away_stats = get_team_stats(
-        stats_response,
-        teams.get("away", {}).get("id")
-    )
-
-    if not home_stats or not away_stats:
-        st.info(
-            "Bu maç için takım istatistikleri henüz gelmedi."
-        )
-        return
-
-    hp, ht = calculate_team(home_stats)
-    ap, at = calculate_team(away_stats)
-
-    st.markdown("#### 📊 Baskı ve gol tehdidi")
-
-    c1, c2 = st.columns(2)
-
-    with c1:
-        with st.container(border=True):
-            st.markdown("**BASKI**")
-            st.subheader(
-                comparison(
-                    hp, ap, home, away,
-                    "İki takım dengede"
-                )
-            )
-
-    with c2:
-        with st.container(border=True):
-            st.markdown("**GOL TEHDİDİ**")
-            st.subheader(
-                comparison(
-                    ht, at, home, away,
-                    "Gol tehdidi dengeli"
-                )
-            )
-
-    st.markdown("#### ⚽ Gol beklentisi")
-
-    first_half = (
-        "İLK YARI TAMAMLANDI"
-        if minute >= 45 or status_short in ("HT", "2H", "FT")
-        else goal_level((ht + at) * max(0, 45 - minute) / 45)
-    )
-
-    second_half = (
-        "MAÇ TAMAMLANDI"
-        if status_short == "FT"
-        else goal_level((ht + at) * max(0, 90 - minute) / 90)
-    )
-
-    overall = goal_level(ht + at)
-
-    c1, c2, c3 = st.columns(3)
-
-    with c1:
-        with st.container(border=True):
-            st.metric("İLK YARI", first_half)
-
-    with c2:
-        with st.container(border=True):
-            st.metric("İKİNCİ YARI", second_half)
-
-    with c3:
-        with st.container(border=True):
-            st.metric("GENEL MAÇ", overall)
-
-    model = analyze_live_match(
-        match,
-        stats_response
-    )
-
-    if model:
-        intensity = model["intensity"]
-    else:
-        intensity = min(
-            50,
-            ((ht + at) / max(minute, 1)) * 60
-        )
-
-    over25, over35 = calculate_over_probabilities(
-        total_goals,
-        minute,
-        intensity
-    )
-
-    st.markdown("#### 📈 Gol çizgileri")
-
-    show_over_markets(
-        total_goals,
-        over25,
-        over35
-    )
-
-    st.markdown("#### 🎯 Takım bazlı gol tehdidi")
-
-    c1, c2 = st.columns(2)
-
-    with c1:
-        with st.container(border=True):
-            st.markdown(f"**🏠 {home}**")
-            st.metric(
-                "Tehdit seviyesi",
-                goal_level(ht)
-            )
-
-    with c2:
-        with st.container(border=True):
-            st.markdown(f"**✈️ {away}**")
-            st.metric(
-                "Tehdit seviyesi",
-                goal_level(at)
-            )
-
-    st.caption(
-        "Yüzdeler canlı maç istatistiklerinden türetilen yaklaşık "
-        "model tahminleridir. Gerçek xG veya garanti değildir."
-    )
-
-    st.markdown(
-        f"<div class='footer-text'>MATCH IQ • "
-        f"Son güncelleme: {datetime.now().strftime('%H:%M:%S')}</div>",
-        unsafe_allow_html=True
-    )
-
-
-match_dashboard(
-    st.session_state.selected_fixture_id
+st.caption(
+    "Gösterilen yüzdeler istatistiklerden türetilen yaklaşık model tahminleridir; "
+    "gerçek xG veya kesin gol olasılığı değildir."
 )
