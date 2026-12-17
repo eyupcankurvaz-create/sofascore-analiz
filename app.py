@@ -13,24 +13,21 @@ st.set_page_config(
     layout="wide",
 )
 
-# Tam ekran koyu arka plan ve kompakt tek-sayfa yerleşim
+# Tıklamaları engellemeyen, koyu tema ve kompakt yerleşim CSS'i
 st.markdown(
     """
     <style>
-      html, body, .stApp, [data-testid="stAppViewContainer"], [data-testid="stHeader"] {
+      .stApp, [data-testid="stAppViewContainer"] {
         background-color: #0b1120 !important;
         color: #e2e8f0 !important;
-        min-height: 100vh !important;
       }
       [data-testid="stHeader"] {
-        background-color: transparent !important;
+        background-color: #0b1120 !important;
       }
       .block-container {
-        padding-top: 2.4rem !important;
-        padding-bottom: 0.75rem !important;
+        padding-top: 2.2rem !important;
+        padding-bottom: 1.5rem !important;
         max-width: 100% !important;
-        min-height: 100vh !important;
-        background-color: #0b1120 !important;
       }
       div[data-testid="stVerticalBlock"] > div {
         gap: 0.35rem !important;
@@ -76,9 +73,6 @@ st.markdown(
         padding-top: 0.35rem !important;
         padding-bottom: 0.35rem !important;
         margin-bottom: 0.25rem !important;
-      }
-      iframe {
-        display: block !important;
       }
     </style>
     """,
