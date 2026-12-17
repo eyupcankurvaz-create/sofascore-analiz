@@ -13,6 +13,43 @@ st.set_page_config(
     layout="wide",
 )
 
+# Kompakt tek-sayfa yerleşim için CSS (mevcut yapıyı ve metinleri korur)
+st.markdown(
+    """
+    <style>
+      .block-container {
+        padding-top: 1rem !important;
+        padding-bottom: 1rem !important;
+        max-width: 100% !important;
+      }
+      div[data-testid="stVerticalBlock"] > div {
+        gap: 0.35rem !important;
+      }
+      div[data-testid="stVerticalBlockBorderWrapper"] {
+        padding: 0.45rem 0.7rem !important;
+        margin-bottom: 0.25rem !important;
+      }
+      div[data-testid="stMetric"] {
+        padding: 0 !important;
+      }
+      div[data-testid="stMetricValue"] {
+        font-size: 1.45rem !important;
+        line-height: 1.15 !important;
+      }
+      p, .stCaption {
+        margin-bottom: 0.1rem !important;
+        line-height: 1.25 !important;
+      }
+      .stAlert {
+        padding-top: 0.35rem !important;
+        padding-bottom: 0.35rem !important;
+        margin-bottom: 0.25rem !important;
+      }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
 # ==========================================
 # 1) UCRETLI API AYARLARI (BURADAN DUZENLE)
 # ==========================================
@@ -253,8 +290,8 @@ def scan_matches():
                     m["dangerous_attacks"] += 1
                     if random.random() > 0.55:
                         m["shots_on_target_5"] += 1
-    except (URLError, HTTPError, TimeoutError, ValueError):
-        pass
+    except Exception as err:
+        st.warning(f"Canlı API bağlantı hatası: {err}")
 
     threshold = int(API_CONFIG.get("min_delta", 3))
     new_alerts = []
@@ -295,7 +332,7 @@ if remaining == 0:
 # Ust Bar
 col_title, col_actions = st.columns([3, 2])
 with col_title:
-    st.markdown("### LIVESCORE AI • GOL ALARMI")
+    st.markdown("**LIVESCORE AI • GOL ALARMI**")
     st.caption(f"CANLI TARAYICI AKTIF • 60 SANİYEDE BİR YENİLENİYOR • Sonraki Tarama: {remaining}sn • Güncellendi: {st.session_state.updated_at}")
 
 with col_actions:
@@ -378,31 +415,27 @@ else:
         rising_tag = f" | ↑ YÜKSELDİ (+%{delta_val})" if delta_val > 0 else ""
 
         with st.container(border=True):
-            c1, c2, c3, c4 = st.columns([2.5, 4, 3, 2.5])
+            c1, c2, c3, c4 = st.columns([2.6, 4.1, 3.1, 2.2])
 
             with c1:
-                st.markdown(f"**#{idx} • {m['minute']}' CANLI{rising_tag}**")
-                st.markdown(f"**{m['home']}**  `{m['score']}`  **{m['away']}**")
-                st.caption(f"Gol Dakikaları: {m['goal_minutes']}")
-                st.caption(m["league"])
+                st.markdown(f"**#{idx} • {m['minute']}' CANLI{rising_tag}** • **{m['home']}** `{m['score']}` **{m['away']}**")
+                st.caption(f"Gol Dakikaları: {m['goal_minutes']} • {m['league']}")
 
             with c2:
-                st.markdown(f"**HÜCUM BASKISI: {m['pressure_team']} BASKISI**")
-                st.caption(f"SON 10 DK: {m['home']} %{home_p}  —  {m['away']} %{away_p}")
+                st.markdown(f"**HÜCUM BASKISI: {m['pressure_team']} BASKISI** ({m['home']} %{home_p} — {m['away']} %{away_p})")
                 st.progress(min(100, max(0, home_p)) / 100.0)
                 st.caption(
-                    f"Baskı Endeksi: {pressure_idx}/10 • {m['shots_on_target_5']} İsabetli Şut (5 dk) • "
+                    f"Baskı: {pressure_idx}/10 • {m['shots_on_target_5']} İsabetli Şut (5 dk) • "
                     f"{m['corners_5']} Korner • {m['dangerous_attacks']} Tehlikeli Atak"
                 )
 
             with c3:
-                st.markdown(f"**{m['momentum_title']}**")
-                st.markdown(f"**Tehlike Seviyesi:** {status_txt}")
+                st.markdown(f"**{m['momentum_title']}** • *{status_txt}*")
                 st.caption(m["momentum_desc"])
 
             with c4:
                 st.metric(label="GOL İHTİMALİ", value=f"%{prob}")
-                st.caption(f"Durum: {badge_txt} ({color_hex})")
+                st.caption(f"{badge_txt} ({color_hex})")
 
 # 60 saniyelik otomatik yenileme tetikleyici
 components.html(
