@@ -8,9 +8,9 @@ import streamlit as st
 from datetime import datetime
 from streamlit_autorefresh import st_autorefresh
 
-# =====================================================
+# ==================================================
 # AYARLAR
-# =====================================================
+# ==================================================
 
 st.set_page_config(
     page_title="GOL RADAR",
@@ -25,140 +25,137 @@ API_KEY = st.secrets.get(
     os.getenv("API_FOOTBALL_KEY", "")
 )
 
-REFRESH_SECONDS = 60
+REFRESH = 60
 MAX_MATCHES = 10
-HISTORY_SECONDS = 900
 
-# =====================================================
+# ==================================================
 # TASARIM
-# =====================================================
+# ==================================================
 
 st.markdown("""
 <style>
 .stApp {
-    background: #09111e;
-    color: white;
+    background:#09111e;
+    color:white;
 }
 .block-container {
-    max-width: 1450px;
-    padding-top: 1rem;
+    max-width:1450px;
+    padding-top:1rem;
 }
-header, footer {
-    visibility: hidden;
+header,footer {
+    visibility:hidden;
 }
 .radar-card {
-    background: linear-gradient(145deg,#17243a,#101a2b);
-    border: 1px solid #293c55;
-    border-radius: 13px;
-    padding: 12px;
-    margin-bottom: 12px;
-    min-height: 245px;
+    background:linear-gradient(145deg,#17243a,#101a2b);
+    border:1px solid #293c55;
+    border-radius:13px;
+    padding:13px;
+    margin-bottom:12px;
+    min-height:270px;
 }
 .league {
-    font-size: 10px;
-    color: #93a5bd;
-    margin-bottom: 12px;
+    font-size:10px;
+    color:#93a5bd;
+    margin-bottom:12px;
 }
 .teams {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 5px;
-    text-align: center;
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    gap:5px;
+    text-align:center;
 }
 .team {
-    width: 39%;
-    font-size: 12px;
-    font-weight: bold;
+    width:39%;
+    font-size:12px;
+    font-weight:bold;
 }
 .team img {
-    width: 29px;
-    height: 29px;
-    object-fit: contain;
-    display: block;
-    margin: 0 auto 5px;
+    width:30px;
+    height:30px;
+    object-fit:contain;
+    display:block;
+    margin:auto auto 5px;
 }
 .score {
-    font-size: 23px;
-    font-weight: bold;
+    font-size:23px;
+    font-weight:bold;
 }
 .minute {
-    text-align: center;
-    color: #ff6969;
-    font-size: 11px;
-    margin: 9px 0;
+    text-align:center;
+    color:#ff6969;
+    font-size:11px;
+    margin:10px 0;
 }
 .stat-line {
-    display: flex;
-    justify-content: space-between;
-    font-size: 11px;
-    color: #b8c6d8;
-    margin-top: 8px;
+    display:flex;
+    justify-content:space-between;
+    font-size:11px;
+    color:#b8c6d8;
+    margin-top:8px;
 }
 .bar {
-    height: 6px;
-    background: #29364b;
-    border-radius: 10px;
-    overflow: hidden;
-    margin-top: 5px;
+    height:6px;
+    background:#29364b;
+    border-radius:10px;
+    overflow:hidden;
+    margin-top:5px;
 }
 .fill {
-    height: 100%;
-    background: #35d98b;
+    height:100%;
+    background:#35d98b;
 }
 .momentum {
-    background: #0c1728;
-    padding: 9px;
-    border-radius: 8px;
-    margin-top: 11px;
-    font-size: 11px;
-    line-height: 1.8;
-    color: #c5d0df;
+    background:#0c1728;
+    padding:9px;
+    border-radius:8px;
+    margin-top:11px;
+    font-size:11px;
+    line-height:1.9;
+    color:#c5d0df;
 }
 .prob {
-    display: flex;
-    justify-content: space-between;
-    gap: 8px;
-    margin-top: 9px;
+    display:flex;
+    gap:8px;
+    margin-top:9px;
 }
 .prob-item {
-    background: #0c1728;
-    border-radius: 7px;
-    padding: 7px;
-    flex: 1;
-    text-align: center;
-    font-size: 10px;
-    color: #aebed1;
+    background:#0c1728;
+    border-radius:7px;
+    padding:7px;
+    flex:1;
+    text-align:center;
+    font-size:10px;
+    color:#aebed1;
 }
 .prob-value {
-    display: block;
-    font-size: 17px;
-    font-weight: bold;
-    color: #39df91;
-    margin-top: 3px;
+    display:block;
+    font-size:17px;
+    font-weight:bold;
+    color:#39df91;
+    margin-top:3px;
 }
 .top-info {
-    background: #111e30;
-    border: 1px solid #263c56;
-    border-radius: 10px;
-    padding: 12px;
-    margin-bottom: 15px;
-    font-size: 12px;
+    background:#111e30;
+    border:1px solid #263c56;
+    border-radius:10px;
+    padding:12px;
+    margin-bottom:15px;
+    font-size:12px;
 }
 </style>
 """, unsafe_allow_html=True)
 
-
-# =====================================================
+# ==================================================
 # API
-# =====================================================
+# ==================================================
 
-@st.cache_data(ttl=50, show_spinner=False)
-def api_get(endpoint, api_key):
+@st.cache_data(ttl=45, show_spinner=False)
+def api_get(endpoint, key):
 
     response = requests.get(
         f"{API_URL}/{endpoint}",
-        headers={"x-apisports-key": api_key},
+        headers={"x-apisports-key":key},
         timeout=20
     )
 
@@ -169,28 +166,28 @@ def api_get(endpoint, api_key):
     if data.get("errors"):
         raise RuntimeError(str(data["errors"]))
 
-    return data.get("response", [])
+    return data.get("response",[])
 
 
-def number_value(value):
+def num(value):
 
     if value is None:
         return None
 
-    if isinstance(value, str):
-        value = value.replace("%", "").strip()
+    if isinstance(value,str):
+        value = value.replace("%","").strip()
 
     try:
         return float(value)
-    except (ValueError, TypeError):
+    except (ValueError,TypeError):
         return None
 
 
-# =====================================================
-# İSTATİSTİKLER
-# =====================================================
+# ==================================================
+# MAÇ İSTATİSTİKLERİ
+# ==================================================
 
-def get_team_stats(fixture_id):
+def get_stats(fixture_id):
 
     rows = api_get(
         f"fixtures/statistics?fixture={fixture_id}",
@@ -199,42 +196,32 @@ def get_team_stats(fixture_id):
 
     result = {}
 
-    for team_row in rows:
+    for team in rows:
 
-        team_id = str(
-            team_row.get("team", {}).get("id", "")
-        )
+        team_id = str(team.get("team",{}).get("id",""))
 
         stats = {}
 
-        for item in team_row.get("statistics", []):
+        for item in team.get("statistics",[]):
 
-            kind = item.get("type", "")
-            value = number_value(item.get("value"))
+            kind = item.get("type","")
+            value = num(item.get("value"))
 
             if value is None:
                 continue
 
-            if kind == "Total Shots":
-                stats["shots"] = value
+            mapping = {
+                "Total Shots":"shots",
+                "Shots on Goal":"sot",
+                "Shots insidebox":"box",
+                "Corner Kicks":"corners",
+                "Ball Possession":"possession",
+                "Expected Goals":"xg",
+                "Dangerous Attacks":"dangerous"
+            }
 
-            elif kind == "Shots on Goal":
-                stats["sot"] = value
-
-            elif kind == "Shots insidebox":
-                stats["box"] = value
-
-            elif kind == "Corner Kicks":
-                stats["corners"] = value
-
-            elif kind == "Ball Possession":
-                stats["possession"] = value
-
-            elif kind in ("Expected Goals", "expected_goals"):
-                stats["xg"] = value
-
-            elif kind == "Dangerous Attacks":
-                stats["dangerous"] = value
+            if kind in mapping:
+                stats[mapping[kind]] = value
 
         if team_id:
             result[team_id] = stats
@@ -242,37 +229,30 @@ def get_team_stats(fixture_id):
     return result
 
 
-# =====================================================
-# BASKI HESAPLAMA
-# =====================================================
+# ==================================================
+# BASKI ANALİZİ
+# ==================================================
 
 def clamp(value):
+    return max(0,min(100,round(value)))
 
-    return max(0, min(100, round(value)))
 
-
-def team_pressure(stats):
-
-    shots = stats.get("shots", 0)
-    sot = stats.get("sot", 0)
-    box = stats.get("box", 0)
-    corners = stats.get("corners", 0)
-    dangerous = stats.get("dangerous", 0)
+def pressure(stats):
 
     return clamp(
-        shots * 2
-        + sot * 8
-        + box * 4
-        + corners * 3
-        + dangerous * 0.35
+        stats.get("shots",0)*2
+        + stats.get("sot",0)*8
+        + stats.get("box",0)*4
+        + stats.get("corners",0)*3
+        + stats.get("dangerous",0)*0.35
     )
 
 
-# =====================================================
-# 10 DAKİKALIK İVME
-# =====================================================
+# ==================================================
+# İVME TAKİBİ
+# ==================================================
 
-def save_history(fixture_id, team_stats):
+def momentum_analysis(fixture_id,stats):
 
     now = time.time()
 
@@ -280,205 +260,187 @@ def save_history(fixture_id, team_stats):
         st.session_state.history = {}
 
     history = st.session_state.history.setdefault(
-        str(fixture_id), {}
+        str(fixture_id),{}
     )
 
     result = {}
 
-    for team_id, stats in team_stats.items():
+    for team_id,current in stats.items():
 
-        records = history.setdefault(team_id, [])
+        records = history.setdefault(team_id,[])
 
         records.append({
-            "time": now,
-            "stats": stats.copy()
+            "time":now,
+            "stats":current.copy()
         })
 
         records[:] = [
-            item for item in records
-            if now - item["time"] <= HISTORY_SECONDS
+            x for x in records
+            if now-x["time"] <= 900
         ]
 
         previous = [
-            item for item in records
-            if 480 <= now - item["time"] <= 720
+            x for x in records
+            if 480 <= now-x["time"] <= 720
         ]
 
         if not previous:
 
             result[team_id] = {
-                "ready": False,
-                "score": 0
+                "ready":False,
+                "score":0
             }
 
             continue
 
-        old_record = min(
+        old = min(
             previous,
-            key=lambda item: abs(
-                600 - (now - item["time"])
-            )
-        )
-
-        old = old_record["stats"]
+            key=lambda x:abs(600-(now-x["time"]))
+        )["stats"]
 
         diff = {}
 
-        for key in ["shots", "sot", "box", "corners", "dangerous"]:
+        for key in [
+            "shots","sot","box","corners","dangerous"
+        ]:
 
             diff[key] = max(
                 0,
-                stats.get(key, 0) - old.get(key, 0)
+                current.get(key,0)-old.get(key,0)
             )
 
-        momentum = clamp(
-            diff["shots"] * 5
-            + diff["sot"] * 12
-            + diff["box"] * 7
-            + diff["corners"] * 5
-            + diff["dangerous"] * 0.4
+        value = clamp(
+            diff["shots"]*5
+            + diff["sot"]*12
+            + diff["box"]*7
+            + diff["corners"]*5
+            + diff["dangerous"]*0.4
         )
 
         result[team_id] = {
-            "ready": True,
-            "score": momentum,
-            "diff": diff
+            "ready":True,
+            "score":value
         }
 
     return result
 
 
-# =====================================================
-# GOL BEKLENTİSİ MODELİ
-# =====================================================
+# ==================================================
+# GOL OLASILIĞI
+# ==================================================
 
-def remaining_goal_lambda(stats, minute):
+def expected_goals_remaining(stats,minute):
 
     if not stats or minute is None:
         return None
 
-    remaining = max(0, 90 - minute)
+    remaining = max(0,90-minute)
 
     if remaining <= 0:
         return 0.0
 
-    elapsed = max(5, minute)
+    elapsed = max(5,minute)
 
-    # Gerçek xG verisi varsa öncelik ver.
     xg_values = [
-        s.get("xg")
-        for s in stats.values()
-        if s.get("xg") is not None
+        x.get("xg")
+        for x in stats.values()
+        if x.get("xg") is not None
     ]
 
     if xg_values:
 
         current_xg = sum(xg_values)
 
-        rate = current_xg / elapsed
-
-        expected = rate * remaining * 0.85
+        expected = (
+            current_xg / elapsed
+        ) * remaining * 0.85
 
     else:
 
-        # xG bulunmadığında gerçek şut ve ceza
-        # sahası istatistiklerinden yaklaşık model.
-
-        total_sot = sum(
-            s.get("sot", 0)
-            for s in stats.values()
+        shots = sum(
+            x.get("shots",0)
+            for x in stats.values()
         )
 
-        total_box = sum(
-            s.get("box", 0)
-            for s in stats.values()
+        sot = sum(
+            x.get("sot",0)
+            for x in stats.values()
         )
 
-        total_shots = sum(
-            s.get("shots", 0)
-            for s in stats.values()
+        box = sum(
+            x.get("box",0)
+            for x in stats.values()
         )
 
-        expected_current = (
-            total_sot * 0.22
-            + total_box * 0.035
-            + total_shots * 0.008
+        estimated_xg = (
+            sot*0.22
+            + box*0.035
+            + shots*0.008
         )
 
-        rate = expected_current / elapsed
+        expected = (
+            estimated_xg / elapsed
+        ) * remaining * 0.85
 
-        expected = rate * remaining * 0.85
-
-    return max(0.01, min(3.5, expected))
+    return max(0.01,min(3.5,expected))
 
 
-def poisson_probability(lam, required_goals):
-
-    if required_goals <= 0:
-        return 100
+def poisson(lam,required):
 
     if lam is None:
         return None
 
+    if required <= 0:
+        return 100
+
     probability = 0
 
-    for k in range(required_goals):
+    for k in range(required):
 
         probability += (
             math.exp(-lam)
-            * (lam ** k)
+            * lam**k
             / math.factorial(k)
         )
 
-    return clamp((1 - probability) * 100)
+    return clamp((1-probability)*100)
 
 
-def calculate_markets(match, stats):
+def markets(match,stats):
 
-    total_goals = (
+    goals = (
         match["home_goals"]
         + match["away_goals"]
     )
 
-    minute = match["minute"]
-
-    lam = remaining_goal_lambda(stats, minute)
+    lam = expected_goals_remaining(
+        stats,
+        match["minute"]
+    )
 
     if lam is None:
-        return None, None
+        return None,None
 
-    # 2.5 üst
-    if total_goals >= 3:
+    if goals >= 3:
         over25 = "TAMAMLANDI"
     else:
-        required25 = 3 - total_goals
+        over25 = poisson(lam,3-goals)
 
-        over25 = poisson_probability(
-            lam,
-            required25
-        )
-
-    # 3.5 üst
-    if total_goals >= 4:
+    if goals >= 4:
         over35 = "TAMAMLANDI"
     else:
-        required35 = 4 - total_goals
+        over35 = poisson(lam,4-goals)
 
-        over35 = poisson_probability(
-            lam,
-            required35
-        )
-
-    return over25, over35
+    return over25,over35
 
 
-# =====================================================
-# CANLI MAÇLAR
-# =====================================================
+# ==================================================
+# CANLI MAÇ TARAMA
+# ==================================================
 
-def get_top_matches():
+def get_matches():
 
-    live_matches = api_get(
+    live = api_get(
         "fixtures?live=all",
         API_KEY
     )
@@ -486,178 +448,140 @@ def get_top_matches():
     results = []
     unavailable = 0
 
-    allowed_statuses = {
-        "1H", "2H", "HT", "ET", "BT", "LIVE"
+    allowed = {
+        "1H","2H","HT","ET","BT","LIVE"
     }
 
     candidates = []
 
-    for match in live_matches:
+    for match in live:
 
-        fixture = match.get("fixture", {})
-        status = fixture.get("status", {}).get("short")
+        fixture = match.get("fixture",{})
+        status = fixture.get("status",{}).get("short")
+        minute = fixture.get("status",{}).get("elapsed")
 
-        if status not in allowed_statuses:
+        if status not in allowed:
             continue
-
-        minute = fixture.get("status", {}).get("elapsed")
 
         if minute is None or minute < 5 or minute > 90:
             continue
 
         candidates.append(match)
 
-    # API kullanımını kontrol altında tut.
     candidates = candidates[:MAX_MATCHES]
 
     for match in candidates:
 
-        fixture = match.get("fixture", {})
+        fixture = match.get("fixture",{})
         fixture_id = fixture.get("id")
 
         try:
-
-            team_stats = get_team_stats(fixture_id)
-
+            stats = get_stats(fixture_id)
         except Exception:
-
             unavailable += 1
             continue
 
-        teams = match.get("teams", {})
+        teams = match.get("teams",{})
 
-        home = teams.get("home", {})
-        away = teams.get("away", {})
+        home = teams.get("home",{})
+        away = teams.get("away",{})
 
-        home_id = str(home.get("id", ""))
-        away_id = str(away.get("id", ""))
+        hid = str(home.get("id",""))
+        aid = str(away.get("id",""))
 
-        home_stats = team_stats.get(home_id, {})
-        away_stats = team_stats.get(away_id, {})
+        hs = stats.get(hid,{})
+        aws = stats.get(aid,{})
 
-        if not home_stats and not away_stats:
-
+        if not hs and not aws:
             unavailable += 1
             continue
 
-        home_pressure = team_pressure(home_stats)
-        away_pressure = team_pressure(away_stats)
+        hp = pressure(hs)
+        ap = pressure(aws)
 
-        overall = clamp(
-            home_pressure + away_pressure
-        )
+        overall = clamp(hp+ap)
 
-        momentum = save_history(
+        momentum = momentum_analysis(
             fixture_id,
-            team_stats
+            stats
         )
 
         hm = momentum.get(
-            home_id,
-            {"ready": False, "score": 0}
+            hid,{"ready":False,"score":0}
         )
 
         am = momentum.get(
-            away_id,
-            {"ready": False, "score": 0}
+            aid,{"ready":False,"score":0}
         )
 
-        momentum_ready = (
-            hm["ready"] or am["ready"]
-        )
+        ready = hm["ready"] or am["ready"]
 
         momentum_score = clamp(
-            hm["score"] + am["score"]
+            hm["score"]+am["score"]
         )
 
-        if momentum_ready:
+        final_score = (
+            clamp(overall*0.45+momentum_score*0.55)
+            if ready else overall
+        )
 
-            final_score = clamp(
-                overall * 0.45
-                + momentum_score * 0.55
-            )
-
-        else:
-
-            final_score = overall
-
-        if home_pressure > away_pressure:
-            dominant = home.get("name", "")
-        elif away_pressure > home_pressure:
-            dominant = away.get("name", "")
+        if hp > ap:
+            dominant = home.get("name","")
+        elif ap > hp:
+            dominant = away.get("name","")
         else:
             dominant = "Dengeli"
 
-        result = {
+        item = {
 
-            "id": fixture_id,
+            "home":home.get("name",""),
+            "away":away.get("name",""),
 
-            "home": home.get("name", ""),
-            "away": away.get("name", ""),
+            "home_logo":home.get("logo",""),
+            "away_logo":away.get("logo",""),
 
-            "home_logo": home.get("logo", ""),
-            "away_logo": away.get("logo", ""),
+            "home_goals":match.get("goals",{}).get("home") or 0,
+            "away_goals":match.get("goals",{}).get("away") or 0,
 
-            "home_goals": match.get(
-                "goals", {}
-            ).get("home") or 0,
+            "minute":fixture.get("status",{}).get("elapsed"),
 
-            "away_goals": match.get(
-                "goals", {}
-            ).get("away") or 0,
+            "league":match.get("league",{}).get("name",""),
+            "country":match.get("league",{}).get("country",""),
 
-            "minute": fixture.get(
-                "status", {}
-            ).get("elapsed"),
+            "score":final_score,
 
-            "status": fixture.get(
-                "status", {}
-            ).get("short"),
+            "dominant":dominant,
 
-            "league": match.get(
-                "league", {}
-            ).get("name", ""),
+            "home_pressure":hp,
+            "away_pressure":ap,
 
-            "country": match.get(
-                "league", {}
-            ).get("country", ""),
+            "momentum_score":momentum_score,
+            "momentum_ready":ready,
 
-            "score": final_score,
-            "overall": overall,
-
-            "dominant": dominant,
-
-            "momentum_ready": momentum_ready,
-            "momentum_score": momentum_score,
-
-            "home_pressure": home_pressure,
-            "away_pressure": away_pressure,
-
-            "home_stats": home_stats,
-            "away_stats": away_stats,
-
-            "stats": team_stats
+            "home_stats":hs,
+            "away_stats":aws,
+            "stats":stats
         }
 
-        result["over25"], result["over35"] = (
-            calculate_markets(result, team_stats)
+        item["over25"],item["over35"] = markets(
+            item,stats
         )
 
-        results.append(result)
+        results.append(item)
 
     results.sort(
-        key=lambda x: x["score"],
+        key=lambda x:x["score"],
         reverse=True
     )
 
-    return results, unavailable
+    return results,unavailable
 
 
-# =====================================================
-# KART GÖRÜNÜMÜ
-# =====================================================
+# ==================================================
+# KARTLAR
+# ==================================================
 
-def market_html(value):
+def market_text(value):
 
     if value is None:
         return "Veri yok"
@@ -668,55 +592,34 @@ def market_html(value):
     return f"%{value}"
 
 
-def render_match(match):
+def render_card(m):
 
-    minute = match["minute"]
+    hs = m["home_stats"]
+    aws = m["away_stats"]
 
-    home_stats = match["home_stats"]
-    away_stats = match["away_stats"]
-
-    home_logo = html.escape(
-        match["home_logo"] or ""
-    )
-
-    away_logo = html.escape(
-        match["away_logo"] or ""
-    )
-
-    home_name = html.escape(match["home"])
-    away_name = html.escape(match["away"])
+    home = html.escape(m["home"])
+    away = html.escape(m["away"])
 
     league = html.escape(
-        match["country"] + " · " + match["league"]
+        m["country"]+" · "+m["league"]
     )
 
-    score = match["score"]
-
-    momentum_text = (
-        f'10 dk ivme: {match["momentum_score"]}/100'
-        if match["momentum_ready"]
-        else "10 dk ivme: Veri birikiyor"
-    )
-
-    over25 = market_html(match["over25"])
-    over35 = market_html(match["over35"])
-
-    home_shots = home_stats.get("shots", "-")
-    away_shots = away_stats.get("shots", "-")
-
-    home_sot = home_stats.get("sot", "-")
-    away_sot = away_stats.get("sot", "-")
-
-    home_pos = home_stats.get("possession")
-    away_pos = away_stats.get("possession")
+    home_logo = html.escape(m["home_logo"] or "")
+    away_logo = html.escape(m["away_logo"] or "")
 
     possession = (
-        f"{home_pos}% - {away_pos}%"
-        if home_pos is not None and away_pos is not None
+        f'{hs["possession"]}% - {aws["possession"]}%'
+        if "possession" in hs and "possession" in aws
         else "Veri yok"
     )
 
-    html_card = f"""
+    momentum = (
+        f'{m["momentum_score"]}/100'
+        if m["momentum_ready"]
+        else "Veri birikiyor"
+    )
+
+    card = f"""
     <div class="radar-card">
 
         <div class="league">{league}</div>
@@ -725,56 +628,54 @@ def render_match(match):
 
             <div class="team">
                 <img src="{home_logo}">
-                {home_name}
+                {home}
             </div>
 
             <div class="score">
-                {match["home_goals"]} - {match["away_goals"]}
+                {m["home_goals"]} - {m["away_goals"]}
             </div>
 
             <div class="team">
                 <img src="{away_logo}">
-                {away_name}
+                {away}
             </div>
 
         </div>
 
         <div class="minute">
-            ● CANLI · {minute}'
+            ● CANLI · {m["minute"]}'
         </div>
 
         <div class="stat-line">
             <span>Gol baskısı</span>
-            <b>{score}/100</b>
+            <b>{m["score"]}/100</b>
         </div>
 
         <div class="bar">
-            <div class="fill" style="width:{score}%"></div>
+            <div class="fill" style="width:{m["score"]}%"></div>
         </div>
 
         <div class="momentum">
 
-            <b>Önde baskı:</b> {html.escape(match["dominant"])}
-            <br>
+            <b>Önde baskı:</b> {html.escape(m["dominant"])}<br>
 
             <b>Ev sahibi baskısı:</b>
-            {match["home_pressure"]}/100
-            <br>
+            {m["home_pressure"]}/100<br>
 
             <b>Deplasman baskısı:</b>
-            {match["away_pressure"]}/100
-            <br>
+            {m["away_pressure"]}/100<br>
 
-            <b>Şut:</b> {home_shots} - {away_shots}
-            <br>
+            <b>Şut:</b>
+            {hs.get("shots","-")} - {aws.get("shots","-")}<br>
 
-            <b>İsabetli şut:</b> {home_sot} - {away_sot}
-            <br>
+            <b>İsabetli şut:</b>
+            {hs.get("sot","-")} - {aws.get("sot","-")}<br>
 
-            <b>Topla oynama:</b> {possession}
-            <br>
+            <b>Topla oynama:</b>
+            {possession}<br>
 
-            <b>{momentum_text}</b>
+            <b>Son 10 dakika ivmesi:</b>
+            {momentum}
 
         </div>
 
@@ -782,12 +683,16 @@ def render_match(match):
 
             <div class="prob-item">
                 2.5 ÜST
-                <span class="prob-value">{over25}</span>
+                <span class="prob-value">
+                    {market_text(m["over25"])}
+                </span>
             </div>
 
             <div class="prob-item">
                 3.5 ÜST
-                <span class="prob-value">{over35}</span>
+                <span class="prob-value">
+                    {market_text(m["over35"])}
+                </span>
             </div>
 
         </div>
@@ -796,27 +701,23 @@ def render_match(match):
     """
 
     st.markdown(
-        html_card,
+        card,
         unsafe_allow_html=True
     )
 
 
-# =====================================================
-# ANA EKRAN
-# =====================================================
+# ==================================================
+# ANA SAYFA
+# ==================================================
 
-st.markdown(
-    """
-    <h1 style="font-size:30px">
-    ⚽ <span style="color:#35df91">GOL</span> RADAR
-    </h1>
-    """,
-    unsafe_allow_html=True
-)
+st.markdown("""
+<h1 style="font-size:32px">
+⚽ <span style="color:#35df91">GOL</span> RADAR
+</h1>
+""",unsafe_allow_html=True)
 
 st.caption(
-    "Canlı maç taraması · Gerçek API istatistikleri · "
-    "60 saniyelik otomatik analiz"
+    "CANLI MAÇ ANALİZİ · GERÇEK API VERİSİ · 60 SANİYE"
 )
 
 if not API_KEY:
@@ -830,27 +731,27 @@ if not API_KEY:
 
 
 st_autorefresh(
-    interval=REFRESH_SECONDS * 1000,
+    interval=REFRESH*1000,
     key="gol_radar_refresh"
 )
 
 
 try:
 
-    with st.spinner("Canlı maçlar analiz ediliyor..."):
+    with st.spinner("Canlı maçlar taranıyor..."):
 
-        matches, unavailable = get_top_matches()
+        matches,unavailable = get_matches()
 
     st.markdown(
         f"""
         <div class="top-info">
-            🟢 Otomatik yenileme: 60 saniye
-            &nbsp; | &nbsp;
-            ⚽ Analiz edilen: {len(matches)}
-            &nbsp; | &nbsp;
-            ⚠️ Veri alınamayan: {unavailable}
-            &nbsp; | &nbsp;
-            🕒 {datetime.now().strftime("%H:%M:%S")}
+        🟢 Yenileme: 60 saniye
+        &nbsp; | &nbsp;
+        ⚽ Analiz edilen: {len(matches)}
+        &nbsp; | &nbsp;
+        ⚠️ Veri alınamayan: {unavailable}
+        &nbsp; | &nbsp;
+        🕒 {datetime.now().strftime("%H:%M:%S")}
         </div>
         """,
         unsafe_allow_html=True
@@ -859,40 +760,31 @@ try:
     if not matches:
 
         st.info(
-            "Şu anda analiz edilebilen canlı maç bulunamadı."
+            "Şu anda analiz edilebilen canlı maç yok."
         )
 
     else:
 
         columns = st.columns(2)
 
-        for index, match in enumerate(matches):
+        for index,match in enumerate(matches):
 
-            with columns[index % 2]:
-
-                render_match(match)
+            with columns[index%2]:
+                render_card(match)
 
 
 except Exception as error:
 
-    st.error(
-        f"API veri hatası: {error}"
-    )
+    st.error(f"API Hatası: {error}")
 
 
 st.markdown("""
 ---
 <small style="color:#8293a9">
-
-Veri kaynağı: API-Football.
-
-Baskı ve ivme puanları canlı istatistiklerden hesaplanır.
-2.5 ve 3.5 üst yüzdeleri Poisson tabanlı yaklaşık model
-tahminleridir; resmi bahis olasılığı veya garanti değildir.
-
-İlk 10 dakikalık geçmiş veri birikmeden ivme analizi
-hazır olmayabilir. xG bulunmayan maçlarda şut verileri
-kullanılarak yaklaşık tahmin yapılır.
-
+Veri kaynağı API-Football.
+Baskı puanı ve ivme istatistiklerden hesaplanır.
+Gol yüzdeleri yaklaşık Poisson model tahminidir;
+kesin sonuç veya garanti değildir.
+xG bulunmayan maçlarda şut istatistikleri kullanılır.
 </small>
-""", unsafe_allow_html=True)
+""",unsafe_allow_html=True)
