@@ -1,13 +1,13 @@
 import math
+import json
 from datetime import datetime
 
 import requests
 import streamlit as st
 import streamlit.components.v1 as components
-import json
 
 # =====================================================
-# MATCH IQ - GOL RADAR
+# SAYFA AYARLARI
 # =====================================================
 
 st.set_page_config(
@@ -25,25 +25,53 @@ st.markdown("""
         linear-gradient(135deg,#0b1220,#111c31 55%,#101426);
     color: white;
 }
-.block-container {max-width:1800px;padding:1.2rem 2rem 2rem;}
-.brand {font-size:35px;font-weight:950;letter-spacing:2px;}
+.block-container {
+    max-width: 1800px;
+    padding: 1.2rem 2rem 2rem;
+}
+.brand {
+    font-size: 35px;
+    font-weight: 950;
+    letter-spacing: 2px;
+}
 .brand span {color:#39d6c4;}
-.subtitle {color:#8fa8ca;font-size:12px;letter-spacing:2px;}
-.section-heading {font-size:21px;font-weight:900;margin:22px 0 8px;color:#e7efff;}
+.subtitle {
+    color:#8fa8ca;
+    font-size:12px;
+    letter-spacing:2px;
+}
+.section-heading {
+    font-size:21px;
+    font-weight:900;
+    margin:22px 0 8px;
+    color:#e7efff;
+}
 div[data-testid="stVerticalBlockBorderWrapper"] {
     background:linear-gradient(145deg,#1a2b45,#17243b);
-    border:1px solid #344d70;border-radius:16px;
+    border:1px solid #344d70;
+    border-radius:16px;
     box-shadow:0 8px 25px #0003;
 }
-div[data-testid="stMetricLabel"] {color:#a9bfdc !important;font-weight:800;}
-div[data-testid="stMetricValue"] {color:white !important;font-weight:900;}
-.footer-text {color:#8da6c5;text-align:center;font-size:11px;padding:18px 4px;}
+div[data-testid="stMetricLabel"] {
+    color:#a9bfdc !important;
+    font-weight:800;
+}
+div[data-testid="stMetricValue"] {
+    color:white !important;
+    font-weight:900;
+}
+.footer-text {
+    color:#8da6c5;
+    text-align:center;
+    font-size:11px;
+    padding:18px 4px;
+}
 </style>
 """, unsafe_allow_html=True)
 
 
 # =====================================================
-# API BAĞLANTISI
+# API AYARLARI
 # =====================================================
 
 try:
@@ -56,22 +84,6 @@ BASE_URL = "https://v3.football.api-sports.io"
 HEADERS = {"x-apisports-key": API_KEY}
 
 
-# =====================================================
-# AKILLI UYARI OTURUMU
-# =====================================================
-
-if "miq_sent_alerts" not in st.session_state:
-    st.session_state.miq_sent_alerts = set()
-if "miq_pending_alert" not in st.session_state:
-    st.session_state.miq_pending_alert = None
-if "miq_active_alerts" not in st.session_state:
-    st.session_state.miq_active_alerts = {}
-if "miq_alert_goals" not in st.session_state:
-    st.session_state.miq_alert_goals = 0
-if "miq_alert_no_goal" not in st.session_state:
-    st.session_state.miq_alert_no_goal = 0
-
-
 def api_request(endpoint, params=None):
     try:
         response = requests.get(
@@ -81,19 +93,18 @@ def api_request(endpoint, params=None):
             timeout=18
         )
         response.raise_for_status()
+        data = response.json()
 
-        payload = response.json()
-
-        if payload.get("errors"):
+        if data.get("errors"):
             return []
 
-        return payload.get("response", []) or []
+        return data.get("response", []) or []
 
     except Exception:
         return []
 
 
-# Canlı maçlar: 180 saniye
+# Canlı maç listesi: 180 saniye
 @st.cache_data(ttl=180, show_spinner=False)
 def get_live_matches():
     return api_request("/fixtures", {"live": "all"})
@@ -108,20 +119,37 @@ def get_fixture_stats(fixture_id):
     )
 
 
-# Lig puan durumları: 3600 saniye (1 saat)
+# Lig puan durumu: 1 saat
 @st.cache_data(ttl=3600, show_spinner=False)
 def get_standings(league_id, season):
     return api_request(
         "/standings",
-        {
-            "league": league_id,
-            "season": season
-        }
+        {"league": league_id, "season": season}
     )
 
 
 # =====================================================
-# PUAN DURUMU VE TAKIM MOTİVASYONU
+# ALARM OTURUM BİLGİLERİ
+# =====================================================
+
+if "miq_sent_alerts" not in st.session_state:
+    st.session_state.miq_sent_alerts = set()
+
+if "miq_pending_alert" not in st.session_state:
+    st.session_state.miq_pending_alert = None
+
+if "miq_active_alerts" not in st.session_state:
+    st.session_state.miq_active_alerts = {}
+
+if "miq_alert_goals" not in st.session_state:
+    st.session_state.miq_alert_goals = 0
+
+if "miq_alert_no_goal" not in st.session_state:
+    st.session_state.miq_alert_no_goal = 0
+
+
+# =====================================================
+# LİG DURUMU - SADECE ARKA PLAN ANALİZİ
 # =====================================================
 
 def flatten_standings(response):
@@ -137,16 +165,12 @@ def flatten_standings(response):
 
 
 def get_team_table_context(league_id, season, team_id):
-    """
-    Takımın lig sırasını, puanını ve hedef bölgelerine
-    yakınlığını kontrol eder.
-    """
 
     empty = {
         "rank": None,
         "points": None,
         "motivation": "Puan durumu bulunamadı",
-        "detail": "Bu organizasyon için puan tablosu mevcut değil.",
+        "detail": "Veri yok",
         "urgency": 0
     }
 
@@ -169,51 +193,55 @@ def get_team_table_context(league_id, season, team_id):
     if not current:
         return empty
 
-    rank = current.get("rank")
-    points = current.get("points")
-    description = (current.get("description") or "").lower()
-
     try:
-        rank = int(rank)
-        points = int(points)
+        rank = int(current.get("rank"))
+        points = int(current.get("points"))
     except (TypeError, ValueError):
         return empty
 
     total_teams = len(rows)
+    description = (
+        current.get("description") or ""
+    ).lower()
 
     relegation_rows = [
         row for row in rows
-        if "relegation" in (row.get("description") or "").lower()
+        if "relegation" in (
+            row.get("description") or ""
+        ).lower()
     ]
 
     promotion_rows = [
         row for row in rows
-        if "promotion" in (row.get("description") or "").lower()
+        if "promotion" in (
+            row.get("description") or ""
+        ).lower()
     ]
 
     urgency = 0
     labels = []
 
-    # Takım doğrudan düşme bölgesinde mi?
     if "relegation" in description:
         labels.append("Küme düşme hattında")
         urgency = max(urgency, 3)
 
-    # Düşme hattına yakın mı?
     elif relegation_rows:
         closest = min(
             relegation_rows,
-            key=lambda x: abs(int(x.get("rank", 999)) - rank)
+            key=lambda x: abs(
+                int(x.get("rank", 999)) - rank
+            )
         )
 
         zone_rank = int(closest.get("rank", 999))
-        point_gap = abs(points - int(closest.get("points", points)))
+        point_gap = abs(
+            points - int(closest.get("points", points))
+        )
 
         if abs(rank - zone_rank) <= 2 or point_gap <= 4:
             labels.append("Küme düşme hattına yakın")
             urgency = max(urgency, 3)
 
-    # Yükselme veya play-off bölgesi
     if "promotion" in description:
         labels.append("Yükselme / play-off hattında")
         urgency = max(urgency, 3)
@@ -221,17 +249,20 @@ def get_team_table_context(league_id, season, team_id):
     elif promotion_rows:
         closest = min(
             promotion_rows,
-            key=lambda x: abs(int(x.get("rank", 999)) - rank)
+            key=lambda x: abs(
+                int(x.get("rank", 999)) - rank
+            )
         )
 
         zone_rank = int(closest.get("rank", 999))
-        point_gap = abs(points - int(closest.get("points", points)))
+        point_gap = abs(
+            points - int(closest.get("points", points))
+        )
 
         if abs(rank - zone_rank) <= 2 or point_gap <= 4:
             labels.append("Yükselme / play-off yarışına yakın")
             urgency = max(urgency, 2)
 
-    # Şampiyonluk yarışı
     first_place = min(
         rows,
         key=lambda x: int(x.get("rank", 999))
@@ -248,14 +279,12 @@ def get_team_table_context(league_id, season, team_id):
         labels.append("Şampiyonluk yarışında")
         urgency = max(urgency, 2)
 
-    # Hiçbir özel hedef bölgesi yoksa
     if not labels:
         if total_teams and rank >= total_teams - 3:
             labels.append("Alt sıralarda")
             urgency = 1
         else:
             labels.append("Orta sıralarda")
-            urgency = 0
 
     return {
         "rank": rank,
@@ -267,6 +296,7 @@ def get_team_table_context(league_id, season, team_id):
 
 
 def match_motivation_text(home_context, away_context):
+
     home_urgency = home_context["urgency"]
     away_urgency = away_context["urgency"]
 
@@ -290,6 +320,7 @@ def match_motivation_text(home_context, away_context):
 # =====================================================
 
 def number(value):
+
     if value is None:
         return 0.0
 
@@ -303,6 +334,7 @@ def number(value):
 
 
 def get_stat(stats, *names):
+
     for name in names:
         for row in stats or []:
             if row.get("type") == name:
@@ -312,6 +344,7 @@ def get_stat(stats, *names):
 
 
 def get_team_stats(stats_response, team_id):
+
     for item in stats_response or []:
         if item.get("team", {}).get("id") == team_id:
             return item.get("statistics", []) or []
@@ -320,10 +353,15 @@ def get_team_stats(stats_response, team_id):
 
 
 def read_team_metrics(stats):
+
     return {
         "shots": get_stat(stats, "Total Shots"),
         "target": get_stat(stats, "Shots on Goal"),
-        "inside": get_stat(stats, "Shots insidebox", "Shots Inside Box"),
+        "inside": get_stat(
+            stats,
+            "Shots insidebox",
+            "Shots Inside Box"
+        ),
         "corners": get_stat(stats, "Corner Kicks"),
         "big": get_stat(stats, "Big Chances"),
         "possession": get_stat(stats, "Ball Possession")
@@ -331,6 +369,7 @@ def read_team_metrics(stats):
 
 
 def team_attack_rate_per90(metrics, minute):
+
     elapsed = max(float(minute), 10.0)
     scale = 90.0 / elapsed
 
@@ -353,6 +392,7 @@ def team_attack_rate_per90(metrics, minute):
 
 
 def team_pressure_score(metrics):
+
     return (
         metrics["target"] * 5.0
         + metrics["inside"] * 2.2
@@ -364,11 +404,17 @@ def team_pressure_score(metrics):
 
 
 def poisson_at_least_one(expected_goals):
+
     expected_goals = max(0.0, expected_goals)
-    return round((1.0 - math.exp(-expected_goals)) * 100.0, 1)
+
+    return round(
+        (1.0 - math.exp(-expected_goals)) * 100.0,
+        1
+    )
 
 
 def remaining_minutes(minute, status_short):
+
     if status_short == "HT":
         return 45, "İKİNCİ YARI"
 
@@ -386,6 +432,7 @@ def remaining_minutes(minute, status_short):
 # =====================================================
 
 def analyze_live_match(match, stats_response):
+
     fixture = match.get("fixture", {})
     status = fixture.get("status", {})
     status_short = status.get("short", "")
@@ -396,7 +443,10 @@ def analyze_live_match(match, stats_response):
 
     minute = int(minute)
 
-    if minute < 10 or status_short not in ("1H", "2H", "LIVE", "HT"):
+    if minute < 10:
+        return None
+
+    if status_short not in ("1H", "2H", "LIVE", "HT"):
         return None
 
     if status_short != "HT" and minute >= 90:
@@ -425,15 +475,25 @@ def analyze_live_match(match, stats_response):
     home_goals = int(goals.get("home") or 0)
     away_goals = int(goals.get("away") or 0)
 
-    remaining, period_label = remaining_minutes(minute, status_short)
+    remaining, period_label = remaining_minutes(
+        minute,
+        status_short
+    )
 
     if remaining <= 0:
         return None
 
-    home_rate = team_attack_rate_per90(home_metrics, minute)
-    away_rate = team_attack_rate_per90(away_metrics, minute)
+    home_rate = team_attack_rate_per90(
+        home_metrics,
+        minute
+    )
 
-    # Skor durumunun sınırlı etkisi
+    away_rate = team_attack_rate_per90(
+        away_metrics,
+        minute
+    )
+
+    # Geride olan takımın hücum eğilimine sınırlı etki
     if home_goals < away_goals and minute >= 55:
         home_rate *= 1.08
         away_rate *= 0.97
@@ -442,36 +502,50 @@ def analyze_live_match(match, stats_response):
         away_rate *= 1.08
         home_rate *= 0.97
 
-    # Puan tablosu verileri
+    # Puan tablosu arka planda okunur.
+    # Ekranda hiçbir puan/sıralama bilgisi gösterilmez.
     league = match.get("league", {})
     league_id = league.get("id")
     season = league.get("season")
 
     home_table = get_team_table_context(
-        league_id, season, home_id
+        league_id,
+        season,
+        home_id
     )
 
     away_table = get_team_table_context(
-        league_id, season, away_id
+        league_id,
+        season,
+        away_id
     )
 
     motivation_text = match_motivation_text(
-        home_table, away_table
+        home_table,
+        away_table
     )
 
-    # Puan ihtiyacı doğrudan gol olasılığını şişirmez.
-    # Maçın önemini ayrıca gösterir ve sıralamada küçük bir
-    # yardımcı kriter olarak kullanılır.
+    motivation_score = (
+        home_table["urgency"] +
+        away_table["urgency"]
+    )
 
     home_expected = home_rate * remaining / 90.0
     away_expected = away_rate * remaining / 90.0
 
     total_expected = home_expected + away_expected
 
-    goal_probability = poisson_at_least_one(total_expected)
+    goal_probability = poisson_at_least_one(
+        total_expected
+    )
 
-    home_score_probability = poisson_at_least_one(home_expected)
-    away_score_probability = poisson_at_least_one(away_expected)
+    home_score_probability = poisson_at_least_one(
+        home_expected
+    )
+
+    away_score_probability = poisson_at_least_one(
+        away_expected
+    )
 
     rate_sum = home_rate + away_rate
 
@@ -481,7 +555,8 @@ def analyze_live_match(match, stats_response):
     )
 
     away_next_goal_share = round(
-        100.0 - home_next_goal_share, 1
+        100.0 - home_next_goal_share,
+        1
     )
 
     home_pressure = team_pressure_score(home_metrics)
@@ -501,17 +576,19 @@ def analyze_live_match(match, stats_response):
     else:
         likely_next_team = "Belirgin üstünlük yok"
 
-    # Devre tahminleri
+    # Devre bazlı olasılıklar
     first_probability = None
     second_probability = None
     first_remaining = 0
     second_remaining = 0
 
     if status_short in ("1H", "LIVE") and minute <= 45:
+
         first_remaining = max(0, 45 - minute)
 
         first_probability = poisson_at_least_one(
-            (home_rate + away_rate) * first_remaining / 90.0
+            (home_rate + away_rate)
+            * first_remaining / 90.0
         )
 
         second_probability = poisson_at_least_one(
@@ -521,6 +598,7 @@ def analyze_live_match(match, stats_response):
         second_label = "TAHMİNİ İKİNCİ YARI"
 
     elif status_short == "HT":
+
         second_remaining = 45
 
         second_probability = poisson_at_least_one(
@@ -530,6 +608,7 @@ def analyze_live_match(match, stats_response):
         second_label = "İKİNCİ YARI"
 
     else:
+
         second_remaining = remaining
         second_probability = goal_probability
         second_label = "KALAN İKİNCİ YARI"
@@ -548,42 +627,45 @@ def analyze_live_match(match, stats_response):
     else:
         data_quality = "Çok sınırlı"
 
-    # Alarm için veri kalitesi + bağımsız hücum göstergeleri aranır.
-    # Tek başına yüksek tahmin yüzdesi alarm üretmez.
-    home_pressure_value = home_pressure
-    away_pressure_value = away_pressure
-    if home_pressure_value > away_pressure_value * 1.18:
+    # Güçlü alarm şartları
+    if home_pressure > away_pressure * 1.18:
         alarm_team = home
         leader_metrics = home_metrics
-        pressure_gap = (home_pressure_value - away_pressure_value) / max(home_pressure_value, 1) * 100
-    elif away_pressure_value > home_pressure_value * 1.18:
+        pressure_gap = (
+            (home_pressure - away_pressure)
+            / max(home_pressure, 1)
+        ) * 100
+
+    elif away_pressure > home_pressure * 1.18:
         alarm_team = away
         leader_metrics = away_metrics
-        pressure_gap = (away_pressure_value - home_pressure_value) / max(away_pressure_value, 1) * 100
+        pressure_gap = (
+            (away_pressure - home_pressure)
+            / max(away_pressure, 1)
+        ) * 100
+
     else:
         alarm_team = None
         leader_metrics = None
         pressure_gap = 0.0
 
     corroborating_signals = 0
+
     if leader_metrics:
         corroborating_signals = sum([
             leader_metrics["target"] >= 3,
             leader_metrics["inside"] >= 5,
             leader_metrics["shots"] >= 9,
             leader_metrics["corners"] >= 3,
-            leader_metrics["big"] >= 1,
+            leader_metrics["big"] >= 1
         ])
 
-    # API-Football'da "Big Chances" her maçta sağlanmayabilir;
-    # bu nedenle bu alan tek başına hiçbir zaman alarm şartı değildir.
-    alarm_quality_ok = available_signals >= 3
     strong_alert = bool(
         alarm_team
         and goal_probability >= 62
         and pressure_gap >= 18
         and corroborating_signals >= 2
-        and alarm_quality_ok
+        and available_signals >= 3
         and remaining >= 5
     )
 
@@ -614,17 +696,16 @@ def analyze_live_match(match, stats_response):
         "data_quality": data_quality,
         "home_pressure": home_pressure,
         "away_pressure": away_pressure,
-        "home_table": home_table,
-        "away_table": away_table,
-        "motivation_text": motivation_text,
-        "motivation_score": (
-            home_table["urgency"] + away_table["urgency"]
-        )
+
+        # Puan ihtiyacı yalnızca arka planda tutulur.
+        "motivation_score": motivation_score,
+        "motivation_text": motivation_text
     }
 
 
 # =====================================================
 # MAÇ KARTI
+# LİG PUANI VE PUAN İHTİYACI GÖSTERİLMEZ
 # =====================================================
 
 def show_match_card(item, rank):
@@ -636,7 +717,8 @@ def show_match_card(item, rank):
         )
 
         st.markdown(
-            f"<span style='color:#9db8d8'>{item['minute']}' • CANLI</span>",
+            f"<span style='color:#9db8d8'>"
+            f"{item['minute']}' • CANLI</span>",
             unsafe_allow_html=True
         )
 
@@ -654,7 +736,9 @@ def show_match_card(item, rank):
                 f"KALAN {item['period_label']} GOL İHTİMALİ",
                 f"%{item['probability']}"
             )
-            st.caption(f"Veri seviyesi: {item['data_quality']}")
+            st.caption(
+                f"Veri seviyesi: {item['data_quality']}"
+            )
 
         st.divider()
 
@@ -668,7 +752,8 @@ def show_match_card(item, rank):
                 f"%{item['home_next_goal_share']}"
             )
             st.caption(
-                f"Kalan sürede gol atma: %{item['home_score_probability']}"
+                f"Kalan sürede gol atma: "
+                f"%{item['home_score_probability']}"
             )
 
         with away_col:
@@ -677,11 +762,18 @@ def show_match_card(item, rank):
                 f"%{item['away_next_goal_share']}"
             )
             st.caption(
-                f"Kalan sürede gol atma: %{item['away_score_probability']}"
+                f"Kalan sürede gol atma: "
+                f"%{item['away_score_probability']}"
             )
 
         st.progress(
-            max(0.0, min(1.0, item["home_next_goal_share"] / 100))
+            max(
+                0.0,
+                min(
+                    1.0,
+                    item["home_next_goal_share"] / 100
+                )
+            )
         )
 
         st.caption(
@@ -691,29 +783,14 @@ def show_match_card(item, rank):
         st.divider()
 
         st.markdown("**🔥 MAÇ BASKI ANALİZİ**")
-        st.write(f"**Baskı durumu:** {item['pressure_team']}")
+
         st.write(
-            f"**Hücum verilerine göre öne çıkan:** {item['likely_next_team']}"
+            f"**Baskı durumu:** {item['pressure_team']}"
         )
 
-        st.divider()
-
-        st.markdown("**🏆 LİG DURUMU VE PUAN İHTİYACI**")
-
-        home_col, away_col = st.columns(2)
-
-        with home_col:
-            st.markdown(f"**{item['home']}**")
-            st.write(item["home_table"]["detail"])
-            st.caption(item["home_table"]["motivation"])
-
-        with away_col:
-            st.markdown(f"**{item['away']}**")
-            st.write(item["away_table"]["detail"])
-            st.caption(item["away_table"]["motivation"])
-
-        st.info(
-            f"Maçın puan önemi: {item['motivation_text']}"
+        st.write(
+            f"**Hücum verilerine göre öne çıkan:** "
+            f"{item['likely_next_team']}"
         )
 
         st.divider()
@@ -723,20 +800,25 @@ def show_match_card(item, rank):
         first_col, second_col = st.columns(2)
 
         with first_col:
+
             if item["first_probability"] is None:
                 st.metric("İLK YARI", "TAMAMLANDI")
+
             else:
                 st.metric(
                     "KALAN İLK YARI",
                     f"%{item['first_probability']}"
                 )
+
                 st.caption(
                     f"Kalan süre: {item['first_remaining']} dakika"
                 )
 
         with second_col:
+
             if item["second_probability"] is None:
                 st.metric("İKİNCİ YARI", "TAMAMLANDI")
+
             else:
                 st.metric(
                     item["second_label"],
@@ -749,73 +831,113 @@ def show_match_card(item, rank):
                     )
 
         if item.get("strong_alert"):
+
             st.success(
                 f"🔔 GÜÇLÜ SİNYAL: {item['alarm_team']} baskısı "
                 f"• Baskı farkı %{item['pressure_gap']:.0f}"
             )
+
         elif item.get("probability", 0) >= 45:
-            st.warning("Orta seviye sinyal • Alarm koşulları henüz tamamlanmadı")
+
+            st.warning(
+                "Orta seviye sinyal • Alarm koşulları henüz tamamlanmadı"
+            )
 
         st.caption(
-            f"Alarm kontrolü: {item.get('corroborating_signals', 0)}/5 destekleyici gösterge "
+            f"Alarm kontrolü: "
+            f"{item.get('corroborating_signals', 0)}/5 destekleyici gösterge "
             f"• Baskı farkı: %{item.get('pressure_gap', 0)}"
         )
 
         if item["data_quality"] == "Çok sınırlı":
+
             st.warning(
                 "İstatistik verisi yetersiz. Tahmin güvenilirliği düşüktür."
             )
 
         elif item["data_quality"] == "Sınırlı":
+
             st.info(
-                "Bazı temel istatistikler eksik. Tahmin belirsizliği yüksek olabilir."
+                "Bazı temel istatistikler eksik. "
+                "Tahmin belirsizliği yüksek olabilir."
             )
 
 
 # =====================================================
-# ALARM SONUÇ TAKİBİ VE TARAYICI BİLDİRİMİ
+# ALARM SONUÇ TAKİBİ
 # =====================================================
 
 def update_alert_results(live_matches):
+
     live_by_id = {
         m.get("fixture", {}).get("id"): m
         for m in live_matches
         if m.get("fixture", {}).get("id")
     }
-    for fixture_id, alert in list(st.session_state.miq_active_alerts.items()):
+
+    for fixture_id, alert in list(
+        st.session_state.miq_active_alerts.items()
+    ):
+
         current = live_by_id.get(fixture_id)
+
         if not current:
             continue
+
         goals = current.get("goals", {})
-        total = int(goals.get("home") or 0) + int(goals.get("away") or 0)
+
+        total = (
+            int(goals.get("home") or 0)
+            + int(goals.get("away") or 0)
+        )
+
         if total > alert["starting_goals"]:
+
             st.session_state.miq_alert_goals += 1
             del st.session_state.miq_active_alerts[fixture_id]
-        elif current.get("fixture", {}).get("status", {}).get("short") in ("FT", "AET", "PEN"):
+
+        elif current.get("fixture", {}).get(
+            "status", {}
+        ).get("short") in ("FT", "AET", "PEN"):
+
             st.session_state.miq_alert_no_goal += 1
             del st.session_state.miq_active_alerts[fixture_id]
 
 
 def queue_strong_alert(item):
-    # Maç başına/devre başına bir kez alarm ver.
+
     key = f"{item['fixture_id']}-{item['period_label']}"
-    if item.get("strong_alert") and key not in st.session_state.miq_sent_alerts:
+
+    if (
+        item.get("strong_alert")
+        and key not in st.session_state.miq_sent_alerts
+    ):
+
         st.session_state.miq_sent_alerts.add(key)
+
         st.session_state.miq_active_alerts[item["fixture_id"]] = {
             "starting_goals": item["total_goals"],
-            "team": item["alarm_team"],
+            "team": item["alarm_team"]
         }
+
         st.session_state.miq_pending_alert = {
             "id": key,
             "title": "MATCH IQ • Güçlü gol sinyali",
             "body": (
-                f"{item['home']} - {item['away']} | {item['minute']}. dakika | "
-                f"{item['alarm_team']} baskısı | kalan devre tahmini %{item['probability']}"
+                f"{item['home']} - {item['away']} | "
+                f"{item['minute']}. dakika | "
+                f"{item['alarm_team']} baskısı | "
+                f"kalan devre tahmini %{item['probability']}"
             )
         }
 
 
+# =====================================================
+# TARAYICI SES VE BİLDİRİM
+# =====================================================
+
 def browser_alert_control():
+
     payload = json.dumps(
         st.session_state.miq_pending_alert or {},
         ensure_ascii=False
@@ -825,61 +947,118 @@ def browser_alert_control():
     <div style="font-family:Arial;background:#14243a;color:#eaf2ff;
                 border:1px solid #385477;border-radius:12px;padding:10px;">
       <button id="miq-enable" style="background:#20c7b5;color:#071522;
-        border:0;border-radius:8px;padding:10px 14px;font-weight:800;cursor:pointer;">
+        border:0;border-radius:8px;padding:10px 14px;
+        font-weight:800;cursor:pointer;">
         🔔 Bildirim ve sesi etkinleştir
       </button>
+
       <span id="miq-status" style="font-size:12px;margin-left:8px;">
         Butona bir kez basarak ses ve bildirim izni ver.
       </span>
     </div>
+
     <script>
     (() => {{
       const data = {payload};
       const status = document.getElementById("miq-status");
       const button = document.getElementById("miq-enable");
+
       function playBeep() {{
         try {{
           const AudioCtx = window.AudioContext || window.webkitAudioContext;
           if (!AudioCtx) return;
+
           const ctx = new AudioCtx();
           if (ctx.state === "suspended") ctx.resume();
+
           const osc = ctx.createOscillator();
           const gain = ctx.createGain();
+
           osc.type = "sine";
           osc.frequency.value = 880;
+
           gain.gain.setValueAtTime(0.001, ctx.currentTime);
-          gain.gain.exponentialRampToValueAtTime(0.18, ctx.currentTime + 0.04);
-          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.45);
-          osc.connect(gain); gain.connect(ctx.destination);
-          osc.start(); osc.stop(ctx.currentTime + 0.48);
+          gain.gain.exponentialRampToValueAtTime(
+            0.18, ctx.currentTime + 0.04
+          );
+          gain.gain.exponentialRampToValueAtTime(
+            0.001, ctx.currentTime + 0.45
+          );
+
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+
+          osc.start();
+          osc.stop(ctx.currentTime + 0.48);
+
         }} catch(e) {{}}
       }}
+
       function sendAlert() {{
-        if (!data.id || localStorage.getItem("miq_last_alert") === data.id) return;
+
+        if (!data.id) return;
+
+        if (localStorage.getItem("miq_last_alert") === data.id) {
+          return;
+        }
+
         localStorage.setItem("miq_last_alert", data.id);
+
         playBeep();
-        if ("Notification" in window && Notification.permission === "granted") {{
-          try {{ new Notification(data.title, {{body:data.body, tag:data.id}}); }} catch(e) {{}}
+
+        if (
+          "Notification" in window &&
+          Notification.permission === "granted"
+        ) {{
+          try {{
+            new Notification(data.title, {{
+              body: data.body,
+              tag: data.id
+            }});
+          }} catch(e) {{}}
         }}
       }}
+
       button.addEventListener("click", async () => {{
+
         try {{
+
           if ("Notification" in window) {{
-            const permission = await Notification.requestPermission();
-            status.textContent = permission === "granted"
+
+            const permission =
+              await Notification.requestPermission();
+
+            status.textContent =
+              permission === "granted"
               ? "İzin verildi. Uygulama sekmesi açıkken uyarı alabilirsin."
               : "Bildirim izni verilmedi; ses için uygulama sekmesi açık kalmalı.";
+
           }} else {{
-            status.textContent = "Bu tarayıcı masaüstü bildirimini desteklemiyor.";
+
+            status.textContent =
+              "Bu tarayıcı masaüstü bildirimini desteklemiyor.";
           }}
+
           localStorage.setItem("miq_sound_enabled", "1");
+
           playBeep();
+
           if (data.id) sendAlert();
+
         }} catch(e) {{
-          status.textContent = "Tarayıcı izni engelledi. Site izinlerini kontrol et.";
+
+          status.textContent =
+            "Tarayıcı izni engelledi. Site izinlerini kontrol et.";
         }}
       }});
-      if (localStorage.getItem("miq_sound_enabled") === "1" && data.id) sendAlert();
+
+      if (
+        localStorage.getItem("miq_sound_enabled") === "1"
+        && data.id
+      ) {{
+        sendAlert();
+      }}
+
     }})();
     </script>
     """, height=78)
@@ -902,12 +1081,15 @@ st.markdown(
 browser_alert_control()
 
 st.markdown(
-    '<div class="section-heading">🔥 SONRAKİ GOL İÇİN EN GÜÇLÜ 4 CANLI MAÇ</div>',
+    '<div class="section-heading">'
+    '🔥 SONRAKİ GOL İÇİN EN GÜÇLÜ 4 CANLI MAÇ'
+    '</div>',
     unsafe_allow_html=True
 )
 
 st.caption(
-    "Maç istatistikleri, güncel skor ve ligdeki puan hedefleri birlikte değerlendirilir."
+    "Canlı maç istatistikleri ve takımların lig hedefleri "
+    "birlikte değerlendirilir."
 )
 
 
@@ -919,6 +1101,7 @@ st.caption(
 def goal_radar():
 
     current_live = get_live_matches()
+
     update_alert_results(current_live)
 
     if not current_live:
@@ -935,8 +1118,13 @@ def goal_radar():
         if not fixture_id:
             continue
 
-        minute = fixture.get("status", {}).get("elapsed")
-        status = fixture.get("status", {}).get("short", "")
+        minute = fixture.get(
+            "status", {}
+        ).get("elapsed")
+
+        status = fixture.get(
+            "status", {}
+        ).get("short", "")
 
         if minute is None or int(minute) < 10:
             continue
@@ -953,17 +1141,22 @@ def goal_radar():
             queue_strong_alert(result)
 
     if not analyzed:
+
         st.info(
             "Şu anda yeterli istatistik verisi bulunan canlı maç yok."
         )
         return
 
-    # Önce gol ihtimali, eşitliğe yakın durumlarda
-    # baskı ve puan hedefi yardımcı kriter olarak kullanılır.
+    # Gol olasılığı ana kriter.
+    # Lig puan ihtiyacı yalnızca eşitliğe yakın maçlarda
+    # yardımcı sıralama kriteri olarak kullanılır.
     analyzed.sort(
         key=lambda x: (
             x["probability"],
-            max(x["home_pressure"], x["away_pressure"]),
+            max(
+                x["home_pressure"],
+                x["away_pressure"]
+            ),
             x["motivation_score"]
         ),
         reverse=True
@@ -974,13 +1167,22 @@ def goal_radar():
     col1, col2, col3 = st.columns(3)
 
     with col1:
-        st.metric("TARANAN CANLI MAÇ", len(current_live))
+        st.metric(
+            "TARANAN CANLI MAÇ",
+            len(current_live)
+        )
 
     with col2:
-        st.metric("ANALİZ EDİLEN", len(analyzed))
+        st.metric(
+            "ANALİZ EDİLEN",
+            len(analyzed)
+        )
 
     with col3:
-        st.metric("GÖSTERİLEN", len(top_four))
+        st.metric(
+            "GÖSTERİLEN",
+            len(top_four)
+        )
 
     for row_start in range(0, len(top_four), 2):
 
@@ -994,18 +1196,36 @@ def goal_radar():
                 continue
 
             with col:
-                show_match_card(top_four[idx], idx + 1)
+                show_match_card(
+                    top_four[idx],
+                    idx + 1
+                )
 
     st.divider()
+
     st.markdown("**🔎 ALARM SONUÇ TAKİBİ**")
+
     track1, track2, track3 = st.columns(3)
-    track1.metric("Alarm sonrası gol", st.session_state.miq_alert_goals)
-    track2.metric("Gol olmadan biten alarm", st.session_state.miq_alert_no_goal)
-    track3.metric("Takipteki alarm", len(st.session_state.miq_active_alerts))
+
+    track1.metric(
+        "Alarm sonrası gol",
+        st.session_state.miq_alert_goals
+    )
+
+    track2.metric(
+        "Gol olmadan biten alarm",
+        st.session_state.miq_alert_no_goal
+    )
+
+    track3.metric(
+        "Takipteki alarm",
+        len(st.session_state.miq_active_alerts)
+    )
 
     st.caption(
         f"Son tarama: {datetime.now().strftime('%H:%M:%S')} • "
-        "Ekran: 60 saniye • Canlı maç listesi: 180 saniye • "
+        "Ekran: 60 saniye • "
+        "Canlı maç listesi: 180 saniye • "
         "Puan durumu: 1 saat"
     )
 
@@ -1019,7 +1239,8 @@ st.markdown(
 )
 
 st.caption(
-    "Önemli: Yüzdeler API-Football istatistiklerinden türetilen yaklaşık "
-    "model tahminleridir. Puan ihtiyacı maçın önemini gösterir; tek başına "
-    "gol olasılığını artırmaz. Gerçek xG veya garanti bahis sonucu değildir."
+    "Önemli: Yüzdeler API-Football istatistiklerinden türetilen "
+    "yaklaşık model tahminleridir. Lig puan ihtiyacı arka planda "
+    "yardımcı kriter olarak kullanılır. Bu tahminler gerçek xG "
+    "veya garanti bahis sonucu değildir."
 )
