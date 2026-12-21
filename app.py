@@ -77,7 +77,10 @@ div[data-testid="stMetricValue"] {
 try:
     API_KEY = st.secrets["API_FOOTBALL_KEY"]
 except Exception:
-    st.error("API anahtarı bulunamadı. Streamlit Cloud → Settings → Secrets bölümünü kontrol et.")
+    st.error(
+        "API anahtarı bulunamadı. "
+        "Streamlit Cloud → Settings → Secrets bölümünü kontrol et."
+    )
     st.stop()
 
 BASE_URL = "https://v3.football.api-sports.io"
@@ -493,7 +496,6 @@ def analyze_live_match(match, stats_response):
         minute
     )
 
-    # Geride olan takımın hücum eğilimine sınırlı etki
     if home_goals < away_goals and minute >= 55:
         home_rate *= 1.08
         away_rate *= 0.97
@@ -502,8 +504,7 @@ def analyze_live_match(match, stats_response):
         away_rate *= 1.08
         home_rate *= 0.97
 
-    # Puan tablosu arka planda okunur.
-    # Ekranda hiçbir puan/sıralama bilgisi gösterilmez.
+    # Lig puanı ve hedefleri sadece arka planda analiz edilir.
     league = match.get("league", {})
     league_id = league.get("id")
     season = league.get("season")
@@ -576,7 +577,6 @@ def analyze_live_match(match, stats_response):
     else:
         likely_next_team = "Belirgin üstünlük yok"
 
-    # Devre bazlı olasılıklar
     first_probability = None
     second_probability = None
     first_remaining = 0
@@ -627,7 +627,6 @@ def analyze_live_match(match, stats_response):
     else:
         data_quality = "Çok sınırlı"
 
-    # Güçlü alarm şartları
     if home_pressure > away_pressure * 1.18:
         alarm_team = home
         leader_metrics = home_metrics
@@ -696,8 +695,6 @@ def analyze_live_match(match, stats_response):
         "data_quality": data_quality,
         "home_pressure": home_pressure,
         "away_pressure": away_pressure,
-
-        # Puan ihtiyacı yalnızca arka planda tutulur.
         "motivation_score": motivation_score,
         "motivation_text": motivation_text
     }
@@ -934,6 +931,7 @@ def queue_strong_alert(item):
 
 # =====================================================
 # TARAYICI SES VE BİLDİRİM
+# F-STRING KULLANILMADI: SÖZDİZİMİ HATASI DÜZELTİLDİ
 # =====================================================
 
 def browser_alert_control():
@@ -943,7 +941,7 @@ def browser_alert_control():
         ensure_ascii=False
     ).replace("</", "<\\/")
 
-    components.html(f"""
+    html = """
     <div style="font-family:Arial;background:#14243a;color:#eaf2ff;
                 border:1px solid #385477;border-radius:12px;padding:10px;">
       <button id="miq-enable" style="background:#20c7b5;color:#071522;
@@ -951,51 +949,41 @@ def browser_alert_control():
         font-weight:800;cursor:pointer;">
         🔔 Bildirim ve sesi etkinleştir
       </button>
-
       <span id="miq-status" style="font-size:12px;margin-left:8px;">
-        Butona bir kez basarak ses ve bildirim izni ver.
+        Ses ve bildirim izni için butona bas.
       </span>
     </div>
 
     <script>
-    (() => {{
-      const data = {payload};
+    (() => {
+      const data = __PAYLOAD__;
       const status = document.getElementById("miq-status");
       const button = document.getElementById("miq-enable");
 
-      function playBeep() {{
-        try {{
+      function playBeep() {
+        try {
           const AudioCtx = window.AudioContext || window.webkitAudioContext;
           if (!AudioCtx) return;
 
           const ctx = new AudioCtx();
-          if (ctx.state === "suspended") ctx.resume();
+          ctx.resume();
 
           const osc = ctx.createOscillator();
           const gain = ctx.createGain();
 
           osc.type = "sine";
           osc.frequency.value = 880;
-
-          gain.gain.setValueAtTime(0.001, ctx.currentTime);
-          gain.gain.exponentialRampToValueAtTime(
-            0.18, ctx.currentTime + 0.04
-          );
-          gain.gain.exponentialRampToValueAtTime(
-            0.001, ctx.currentTime + 0.45
-          );
+          gain.gain.value = 0.15;
 
           osc.connect(gain);
           gain.connect(ctx.destination);
 
           osc.start();
-          osc.stop(ctx.currentTime + 0.48);
+          osc.stop(ctx.currentTime + 0.4);
+        } catch(e) {}
+      }
 
-        }} catch(e) {{}}
-      }}
-
-      function sendAlert() {{
-
+      function sendAlert() {
         if (!data.id) return;
 
         if (localStorage.getItem("miq_last_alert") === data.id) {
@@ -1003,65 +991,52 @@ def browser_alert_control():
         }
 
         localStorage.setItem("miq_last_alert", data.id);
-
         playBeep();
 
-        if (
-          "Notification" in window &&
-          Notification.permission === "granted"
-        ) {{
-          try {{
-            new Notification(data.title, {{
+        if ("Notification" in window &&
+            Notification.permission === "granted") {
+          try {
+            new Notification(data.title, {
               body: data.body,
               tag: data.id
-            }});
-          }} catch(e) {{}}
-        }}
-      }}
+            });
+          } catch(e) {}
+        }
+      }
 
-      button.addEventListener("click", async () => {{
-
-        try {{
-
-          if ("Notification" in window) {{
-
+      button.addEventListener("click", async () => {
+        try {
+          if ("Notification" in window) {
             const permission =
               await Notification.requestPermission();
 
             status.textContent =
               permission === "granted"
-              ? "İzin verildi. Uygulama sekmesi açıkken uyarı alabilirsin."
-              : "Bildirim izni verilmedi; ses için uygulama sekmesi açık kalmalı.";
-
-          }} else {{
-
-            status.textContent =
-              "Bu tarayıcı masaüstü bildirimini desteklemiyor.";
-          }}
+              ? "Bildirim izni verildi."
+              : "Bildirim izni verilmedi.";
+          }
 
           localStorage.setItem("miq_sound_enabled", "1");
-
           playBeep();
 
           if (data.id) sendAlert();
 
-        }} catch(e) {{
+        } catch(e) {
+          status.textContent = "Tarayıcı izni engellendi.";
+        }
+      });
 
-          status.textContent =
-            "Tarayıcı izni engelledi. Site izinlerini kontrol et.";
-        }}
-      }});
-
-      if (
-        localStorage.getItem("miq_sound_enabled") === "1"
-        && data.id
-      ) {{
+      if (localStorage.getItem("miq_sound_enabled") === "1"
+          && data.id) {
         sendAlert();
-      }}
-
-    }})();
+      }
+    })();
     </script>
-    """, height=78)
+    """
+
+    html = html.replace("__PAYLOAD__", payload)
+
+    components.html(html, height=78)
 
 
 # =====================================================
@@ -1140,6 +1115,9 @@ def goal_radar():
             analyzed.append(result)
             queue_strong_alert(result)
 
+    # Yeni alarmı fragment yenilemesinde de bildir
+    browser_alert_control()
+
     if not analyzed:
 
         st.info(
@@ -1147,9 +1125,6 @@ def goal_radar():
         )
         return
 
-    # Gol olasılığı ana kriter.
-    # Lig puan ihtiyacı yalnızca eşitliğe yakın maçlarda
-    # yardımcı sıralama kriteri olarak kullanılır.
     analyzed.sort(
         key=lambda x: (
             x["probability"],
